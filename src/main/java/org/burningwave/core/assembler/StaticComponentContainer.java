@@ -58,8 +58,53 @@ import org.burningwave.core.iterable.Properties;
 import org.burningwave.core.iterable.Properties.Event;
 
 
+/**
+ * The static component container: its static fields hold the components shared by the whole application, such as the
+ * {@link #BackgroundExecutor}, the {@link #Fields}, {@link #Methods} and {@link #Constructors} components or the
+ * {@link #Driver}, which are created when this class is initialized. Use them through a static import:
+ * <pre>{@code
+ * import static org.burningwave.core.assembler.StaticComponentContainer.ManagedLoggerRepository;
+ * import static org.burningwave.core.assembler.StaticComponentContainer.Fields;
+ *
+ * String value = Fields.getDirect(object, "privateField");
+ * ManagedLoggerRepository.logInfo(getClass()::getName, "Value: {}", value);
+ * }</pre>
+ * <p>
+ * The configuration of the components, the {@link #GlobalProperties}, is read from all the files named
+ * {@code burningwave.static.properties}, or with the name set through
+ * {@link Configuration.Default#setFileName(String)}, found in the class paths by the class loader of this class and by
+ * the context class loader of the current thread. The files, and the maps added through
+ * {@link Configuration.Default#add(Map...)}, are merged according to their {@code priority-of-this-configuration}
+ * property: the values of a file with a higher priority override those of a file with a lower one, and the property
+ * becomes mandatory when there is more than one file. The keys that are not set take their default values. Some of the
+ * properties are:
+ * <ul>
+ * <li>{@code jvm.driver.type} and {@code jvm.driver.init}, which choose the {@link #Driver};</li>
+ * <li>{@code background-executor.*}, which configure the queues of the {@link #BackgroundExecutor} and the monitoring
+ * of its tasks;</li>
+ * <li>{@code thread-supplier.*}, which configure the threads of the {@link #ThreadSupplier} and cannot be changed after
+ * the initialization;</li>
+ * <li>{@code managed-logger.repository}, the class of the {@link #ManagedLoggerRepository}: by default
+ * {@code autodetect}, which uses SLF4J if it is in the class path;</li>
+ * <li>{@code modules.export-all-to-all}, which, from Java 9 and by default, exports all the packages of all the modules
+ * to all the modules during the initialization;</li>
+ * <li>{@code resource-releaser.enabled}, {@code true} by default, which registers a shutdown hook that waits for the
+ * tasks of the {@link #BackgroundExecutor}, closes the component containers and stops the threads of the library;</li>
+ * <li>{@code banner.hide}, which hides the banner printed during the initialization.</li>
+ * </ul>
+ * All the properties and their default values are listed in the <a
+ * href="https://burningwave.github.io/core/#static-components-configuration-file">configuration section</a> of the
+ * documentation.
+ */
 public class StaticComponentContainer {
+	/**
+	 * The configuration of the static component container.
+	 */
 	public static abstract class Configuration {
+		/**
+		 * The keys of the configuration properties of the static component container, which are not public: see the
+		 * documentation of {@link StaticComponentContainer} for the main ones.
+		 */
 		public static abstract class Key {
 
 			private static final String GROUP_NAME_FOR_NAMED_ELEMENTS = "group-name-for-named-elements";
@@ -82,6 +127,9 @@ public class StaticComponentContainer {
 
 		}
 
+		/**
+		 * The default configuration of the static component container.
+		 */
 		public static abstract class Default {
 
 			private static Map<String, String> FILE_NAME;
@@ -171,6 +219,17 @@ public class StaticComponentContainer {
 				ADDITIONAL_VALUES = ConcurrentHashMap.newKeySet();
 			}
 
+			/**
+			 * Sets the name of the configuration files of the static component container, which is
+			 * {@code burningwave.static.properties} by default. It must be called before the
+			 * {@link StaticComponentContainer} class is initialized, that is before any component of the library is
+			 * used.
+			 *
+			 * @param name the name of the configuration files
+			 * @throws IllegalArgumentException if the name is {@code null} or empty
+			 * @throws UnsupportedOperationException if the {@link StaticComponentContainer} class has already been
+			 * initialized
+			 */
 			public static void setFileName(String name) {
 				if (name == null || name.isEmpty()) {
 					throw new IllegalArgumentException("The name of the configuration file cannot be empty");
@@ -182,6 +241,17 @@ public class StaticComponentContainer {
 				}
 			}
 
+			/**
+			 * Adds configuration maps that are merged with the configuration files of the static component container
+			 * according to their {@code priority-of-this-configuration} property, as the files are. It must be called
+			 * before the {@link StaticComponentContainer} class is initialized, that is before any component of the
+			 * library is used.
+			 *
+			 * @param configurations the configuration maps to add
+			 * @throws IllegalArgumentException if no map is passed or a map is {@code null}
+			 * @throws UnsupportedOperationException if the {@link StaticComponentContainer} class has already been
+			 * initialized
+			 */
 			public static void add(Map<?, ?>... configurations) {
 				if (configurations == null || configurations.length < 1) {
 					throw new IllegalArgumentException("Configuration map cannot be null");
@@ -203,35 +273,142 @@ public class StaticComponentContainer {
 	@SuppressWarnings("unused")
 	private static final org.burningwave.core.iterable.Properties.Listener GlobalPropertiesListener;
 
+	/**
+	 * Executes tasks in background, in queues with different priorities: by default there are three queues, for the
+	 * tasks with low, normal and high priority, configured through the {@code background-executor.*} properties.
+	 */
 	public static final org.burningwave.core.concurrent.QueuedTaskExecutor.Group BackgroundExecutor;
+	/**
+	 * Allocates and handles {@link java.nio.ByteBuffer} objects, and releases their memory.
+	 */
 	public static final org.burningwave.core.jvm.BufferHandler BufferHandler;
+	/**
+	 * Gets and sets the properties of objects through a path, such as {@code "data.items[1].name"}, accessing the
+	 * fields first and then, if a field does not exist, the getter and setter methods.
+	 */
 	public static final org.burningwave.core.classes.FieldAccessor ByFieldOrByMethodPropertyAccessor;
+	/**
+	 * Gets and sets the properties of objects through a path, such as {@code "data.items[1].name"}, calling the getter
+	 * and setter methods first and then, if a method does not exist, accessing the fields.
+	 */
 	public static final org.burningwave.core.classes.FieldAccessor ByMethodOrByFieldPropertyAccessor;
+	/**
+	 * The caches of the library, such as the ones of the file system items, of the contents of the paths and of the
+	 * members found through reflection.
+	 */
 	public static final org.burningwave.core.Cache Cache;
+	/**
+	 * Utility methods for classes, such as retrieving the class loader or the byte code of a class.
+	 */
 	public static final org.burningwave.core.classes.Classes Classes;
+	/**
+	 * Utility methods for class loaders, such as changing the parent of a class loader, adding class paths to it or
+	 * loading and defining classes in it.
+	 */
 	public static final org.burningwave.core.classes.Classes.Loaders ClassLoaders;
 	//Since 9.4.0 (previous version is 9.3.6)
+	/**
+	 * The JVM driver, which allows to access fields, methods and constructors without the restrictions of the
+	 * reflection API and of the module system.
+	 * <p>
+	 * If the {@code jvm.driver.type} property contains the name of a class, the driver is an instance of that class,
+	 * created through its constructor without parameters and initialized if the {@code jvm.driver.init} property is
+	 * {@code true}. Otherwise, if {@code jvm.driver.init} is {@code true}, it is the driver returned by
+	 * {@link io.github.toolfactory.jvm.Driver.Factory#getNew()}, else the one returned by
+	 * {@link io.github.toolfactory.jvm.Driver.Factory#getNewDynamic()}, which is the default.
+	 */
 	public static final io.github.toolfactory.jvm.Driver Driver;
+	/**
+	 * Finds and invokes the constructors of classes, also the ones that are not accessible.
+	 */
 	public static final org.burningwave.core.classes.Constructors Constructors;
+	/**
+	 * Handles the temporary folders and files of the library: it periodically deletes the ones left by the JVM
+	 * processes that are no longer running.
+	 */
 	public static final org.burningwave.core.io.FileSystemHelper FileSystemHelper;
+	/**
+	 * Finds fields and reads and writes their values, also the ones of the fields that are not accessible.
+	 */
 	public static final org.burningwave.core.classes.Fields Fields;
+	/**
+	 * The configuration of the static components, read from the {@code burningwave.static.properties} files. Some
+	 * changes made at runtime are applied to the components, for example the ones of the
+	 * {@code managed-logger.repository} property or of the monitoring of the {@link #BackgroundExecutor} and of the
+	 * {@link #Synchronizer}; changing the {@code thread-supplier.*} properties throws an exception. The changes are
+	 * also copied into the configuration of the dynamic component containers.
+	 */
 	public static final org.burningwave.core.iterable.Properties GlobalProperties;
+	/**
+	 * Iterates collections, arrays and maps, also in parallel, and resolves the values of the properties of a map,
+	 * placeholders included.
+	 */
 	public static final org.burningwave.core.iterable.IterableObjectHelper IterableObjectHelper;
 	//Since 9.4.0
+	/**
+	 * Information about the running JVM, such as its version.
+	 */
 	public static final io.github.toolfactory.jvm.Info JVMInfo;
+	/**
+	 * The logger of the library, which writes to SLF4J if it is in the class path, otherwise to the standard output and
+	 * error streams: see the {@code managed-logger.repository} property.
+	 */
 	public static final org.burningwave.core.ManagedLogger.Repository ManagedLoggerRepository;
+	/**
+	 * Finds the members of classes and retrieves information about the callers of a method.
+	 */
 	public static final org.burningwave.core.classes.Members Members;
+	/**
+	 * Finds and invokes the methods of classes, also the ones that are not accessible, through reflection or through
+	 * method handles.
+	 */
 	public static final org.burningwave.core.classes.Methods Methods;
+	/**
+	 * Exports and opens the packages of the modules to other modules. It is {@code null} on Java 8.
+	 */
 	public static final org.burningwave.core.classes.Modules Modules; // null on JDK 8
+	/**
+	 * Utility methods for objects, such as conversions of values, identifiers and serialization.
+	 */
 	public static final org.burningwave.core.Objects Objects;
+	/**
+	 * Utility methods for paths, such as their normalization.
+	 */
 	public static final org.burningwave.core.Strings.Paths Paths;
+	/**
+	 * Retrieves the resources of the class loaders, such as files, streams and manifests.
+	 */
 	public static final org.burningwave.core.io.Resources Resources;
+	/**
+	 * Utility methods for source code, such as extracting the name of the class or the imports.
+	 */
 	public static final org.burningwave.core.classes.SourceCodeHandler SourceCodeHandler;
+	/**
+	 * Utility methods for streams, such as copying them, reading them into byte arrays, buffers and strings, or
+	 * recognizing archives and class files from their content.
+	 */
 	public static final org.burningwave.core.io.Streams Streams;
+	/**
+	 * Utility methods for strings, such as replacing the {@code {}} placeholders of a message with values.
+	 */
 	public static final org.burningwave.core.Strings Strings;
+	/**
+	 * Executes code while holding a lock identified by a name, and monitors the state of all the threads.
+	 */
 	public static final org.burningwave.core.concurrent.Synchronizer Synchronizer;
+	/**
+	 * A copy of the system properties of the JVM, which can be refreshed: the values set through it are also set in the
+	 * system properties.
+	 */
 	public static final org.burningwave.core.SystemProperties SystemProperties;
+	/**
+	 * Starts, stops and joins threads identified by a name, which execute an operation once or in a loop.
+	 */
 	public static final org.burningwave.core.concurrent.Thread.Holder ThreadHolder;
+	/**
+	 * Supplies the threads of the library from a pool of reusable threads, configured through the
+	 * {@code thread-supplier.*} properties.
+	 */
 	public static final org.burningwave.core.concurrent.Thread.Supplier ThreadSupplier;
 
 	static {
