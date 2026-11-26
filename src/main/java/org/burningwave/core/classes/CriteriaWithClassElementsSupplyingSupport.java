@@ -42,6 +42,16 @@ import java.util.function.Function;
 
 import org.burningwave.core.Criteria;
 
+/**
+ * A criteria whose conditions can use classes loaded through the class loader that loads the tested elements: the
+ * classes passed to {@link #useClasses(Class...)} are loaded again through that class loader and supplied to the
+ * conditions that receive them, so that they can be compared with the tested elements even when these are loaded by an
+ * isolated class loader. It is the base class of {@link ClassCriteria} and of the member criteria.
+ *
+ * @param <E> the type of the elements tested
+ * @param <C> the type of the criteria
+ * @param <T> the type of the test context
+ */
 @SuppressWarnings("unchecked")
 public abstract class CriteriaWithClassElementsSupplyingSupport<
 	E,
@@ -122,6 +132,14 @@ public abstract class CriteriaWithClassElementsSupplyingSupport<
 		return classesToBeUploaded;
 	}
 
+	/**
+	 * Adds classes that the conditions of this criteria use: when the criteria is used in a search, they are loaded
+	 * through the class loader of the search and supplied to the conditions that receive them, such as
+	 * {@link ClassCriteria#byClassesThatMatch(java.util.function.BiPredicate)}.
+	 *
+	 * @param classes the classes
+	 * @return this criteria
+	 */
 	public C useClasses(Class<?>... classes) {
 		if (classesToBeUploaded == null) {
 			classesToBeUploaded = new CopyOnWriteArrayList<>();
@@ -133,6 +151,12 @@ public abstract class CriteriaWithClassElementsSupplyingSupport<
 	}
 
 
+	/**
+	 * Adds classes that the conditions of this criteria use: see {@link #useClasses(Class...)}.
+	 *
+	 * @param classes the classes
+	 * @return this criteria
+	 */
 	public C useClasses(Collection<Class<?>> classes) {
 		if (classesToBeUploaded == null) {
 			classesToBeUploaded = new CopyOnWriteArrayList<>();
@@ -198,6 +222,9 @@ public abstract class CriteriaWithClassElementsSupplyingSupport<
 		return copy;
 	}
 
+	/**
+	 * Releases the resources of this criteria, such as the classes and the byte code that it has loaded.
+	 */
 	@Override
 	public void close() {
 		if (uploadedClassesMap != null) {

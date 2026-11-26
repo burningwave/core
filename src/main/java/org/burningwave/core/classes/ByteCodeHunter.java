@@ -41,18 +41,48 @@ import java.util.stream.Collectors;
 import org.burningwave.core.assembler.ComponentSupplier;
 import org.burningwave.core.io.PathHelper;
 
+/**
+ * A hunter that searches the paths set in a {@link SearchConfig} for the classes that match a {@link ClassCriteria} and
+ * returns their byte code, as {@link JavaClass} objects. The classes are loaded only to test them against the criteria,
+ * through a {@link PathScannerClassLoader}.
+ * <p>
+ * The byte code hunter is supplied by {@link org.burningwave.core.assembler.ComponentSupplier#getByteCodeHunter()}.
+ */
 public interface ByteCodeHunter extends ClassPathScanner<JavaClass, ByteCodeHunter.SearchResult> {
 
+	/**
+	 * The configuration of the byte code hunter.
+	 */
 	public static abstract class Configuration {
 
+		/**
+		 * The keys of the configuration properties of the byte code hunter.
+		 */
 		public static abstract class Key {
 
+			/**
+			 * The prefix of the keys of the configuration properties of the byte code hunter.
+			 */
 			public final static String NAME_IN_CONFIG_PROPERTIES = "byte-code-hunter";
+			/**
+			 * The key of the property that sets the default path scanner class loader of the byte code hunter, which
+			 * loads the classes found: its value can be a function that receives the component supplier and returns the
+			 * class loader, or the source code that returns it. By default it is the {@link PathScannerClassLoader} of
+			 * the component container.
+			 */
 			public final static String DEFAULT_PATH_SCANNER_CLASS_LOADER = NAME_IN_CONFIG_PROPERTIES + ".default-path-scanner-class-loader";
+			/**
+			 * The key of the property that sets how the byte code hunter recognizes the class files when the search
+			 * configuration has no file filter, by default the value of the
+			 * {@link ClassPathScanner.Configuration.Key#DEFAULT_CHECK_FILE_OPTIONS} property.
+			 */
 			public final static String PATH_SCANNER_CLASS_LOADER_SEARCH_CONFIG_CHECK_FILE_OPTIONS = NAME_IN_CONFIG_PROPERTIES + ".new-isolated-path-scanner-class-loader.search-config.check-file-option";
 
 		}
 
+		/**
+		 * The default values of the configuration properties of the byte code hunter.
+		 */
 		public final static Map<String, Object> DEFAULT_VALUES;
 
 		static {
@@ -79,6 +109,16 @@ public interface ByteCodeHunter extends ClassPathScanner<JavaClass, ByteCodeHunt
 		}
 	}
 
+	/**
+	 * Creates a byte code hunter. Usually it is not called directly: the byte code hunter is supplied by
+	 * {@link org.burningwave.core.assembler.ComponentSupplier#getByteCodeHunter()}.
+	 *
+	 * @param pathHelper the path helper used to resolve the paths to scan
+	 * @param defaultPathScannerClassLoaderOrDefaultPathScannerClassLoaderSupplier the default path scanner class
+	 * loader, or a supplier of it
+	 * @param config the configuration of the byte code hunter
+	 * @return the new byte code hunter
+	 */
 	public static ByteCodeHunter create(
 		PathHelper pathHelper,
 		Object defaultPathScannerClassLoaderOrDefaultPathScannerClassLoaderSupplier,
@@ -91,20 +131,39 @@ public interface ByteCodeHunter extends ClassPathScanner<JavaClass, ByteCodeHunt
 		);
 	}
 
+	/**
+	 * The result of a search of the byte code hunter: the byte code of the classes found. It must be closed when it is
+	 * no longer needed.
+	 */
 	public static class SearchResult extends org.burningwave.core.classes.SearchResult<JavaClass> {
 
 		SearchResult(SearchContext<JavaClass> context) {
 			super(context);
 		}
 
+		/**
+		 * Returns the byte code of the classes found.
+		 *
+		 * @return the classes found, as {@link JavaClass} objects
+		 */
 		public Collection<JavaClass> getClasses() {
 			return context.getItemsFound();
 		}
 
+		/**
+		 * Returns the byte code of the classes found, mapped by the absolute path of their class file.
+		 *
+		 * @return the classes found, mapped by the absolute path of their class file
+		 */
 		public Map<String, JavaClass> getClassesFlatMap() {
 			return context.getItemsFoundFlatMap();
 		}
 
+		/**
+		 * Returns the byte code of the classes found, mapped by the name of the class.
+		 *
+		 * @return the byte code of the classes found, mapped by class name
+		 */
 		public Map<String, ByteBuffer> getByteCodesFlatMap() {
 			return getClassesFlatMap().entrySet().stream().collect(
 				Collectors.toMap(e ->

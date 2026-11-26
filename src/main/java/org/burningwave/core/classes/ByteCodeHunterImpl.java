@@ -34,6 +34,10 @@ import org.burningwave.core.classes.ClassCriteria.TestContext;
 import org.burningwave.core.io.FileSystemItem;
 import org.burningwave.core.io.PathHelper;
 
+/**
+ * The implementation of {@link ByteCodeHunter}: use the interface, and get the byte code hunter through
+ * {@link org.burningwave.core.assembler.ComponentSupplier#getByteCodeHunter()}.
+ */
 public class ByteCodeHunterImpl extends ClassPathScanner.Abst<JavaClass, SearchContext<JavaClass>, ByteCodeHunter.SearchResult> implements ByteCodeHunter {
 	ByteCodeHunterImpl(
 		PathHelper pathHelper,

@@ -50,16 +50,57 @@ import org.burningwave.core.iterable.IterableObjectHelper.IterationConfig;
 import org.burningwave.core.iterable.Properties;
 import org.burningwave.core.iterable.Properties.Event;
 
+/**
+ * The common interface of the hunters, which scan paths, such as class paths, folders and archives, for the classes
+ * that match a {@link SearchConfig}: {@link ClassHunter} returns the classes found, {@link ClassPathHunter} the class
+ * paths that contain them and {@link ByteCodeHunter} their byte code.
+ * <p>
+ * The classes found are loaded through a {@link PathScannerClassLoader}, by default the one supplied by the component
+ * container of the hunter, and the scanned paths are cached by that class loader, so that the next searches on the same
+ * paths are faster. The search results keep resources and must be closed when they are no longer needed:
+ * <pre>{@code
+ * ClassHunter classHunter = ComponentContainer.getInstance().getClassHunter();
+ * try (ClassHunter.SearchResult result = classHunter.findBy(
+ *     SearchConfig.byCriteria(
+ *         ClassCriteria.create().allThoseThatMatch(cls -> cls.getAnnotation(Deprecated.class) != null)
+ *     )
+ * )) {
+ *     Collection<Class<?>> deprecatedClasses = result.getClasses();
+ * }
+ * }</pre>
+ *
+ * @param <I> the type of the items found
+ * @param <R> the type of the search result
+ */
 public interface ClassPathScanner<I, R extends SearchResult<I>> {
 
+	/**
+	 * The configuration of the hunters that is common to all of them.
+	 */
 	public static abstract class Configuration {
+		/**
+		 * The keys of the configuration properties common to all the hunters.
+		 */
 		public static abstract class Key {
 
+			/**
+			 * The key of the property that sets how the hunters recognize the class files, by default the value of the
+			 * {@code path-scanner-class-loader.search-config.check-file-option} property, that is
+			 * {@code checkFileName}: see
+			 * {@link org.burningwave.core.io.FileSystemItem.Criteria#forClassTypeFiles(String)}.
+			 */
 			public final static String DEFAULT_CHECK_FILE_OPTIONS = "hunters.default-search-config.check-file-option";
+			/**
+			 * The key of the group of paths scanned when a {@link SearchConfig} has no paths: by default the class path
+			 * of the JVM, the jar files in the {@code lib} folders of the Java home and the jmod files of the JDK.
+			 */
 			public static final String DEFAULT_SEARCH_CONFIG_PATHS = PathHelper.Configuration.Key.PATHS_PREFIX + "hunters.default-search-config.paths";
 
 		}
 
+		/**
+		 * The default values of the properties common to all the hunters.
+		 */
 		public final static Map<String, Object> DEFAULT_VALUES;
 
 		static {
@@ -80,10 +121,36 @@ public interface ClassPathScanner<I, R extends SearchResult<I>> {
 		}
 	}
 
+	/**
+	 * Scans the paths of the {@link Configuration.Key#DEFAULT_SEARCH_CONFIG_PATHS default group} for all the classes.
+	 *
+	 * @return the search result, which must be closed when it is no longer needed
+	 */
 	public R find();
 
+	/**
+	 * Scans the paths set in the search configuration, or the ones of the
+	 * {@link Configuration.Key#DEFAULT_SEARCH_CONFIG_PATHS default group} if it has none, for the classes that match
+	 * its {@link ClassCriteria}. The classes that cannot be loaded are skipped and listed by
+	 * {@link SearchResult#getSkippedClassNames()}.
+	 * <p>
+	 * By default the search runs in the calling thread and this method returns when it ends: if the configuration sets
+	 * {@link SearchConfig#waitForSearchEnding(boolean) waitForSearchEnding(false)}, the search runs in a background
+	 * task and this method returns immediately.
+	 *
+	 * @param searchConfig the search configuration: the hunter works on a copy of it, so it can be reused for other
+	 * searches
+	 * @return the search result, which must be closed when it is no longer needed
+	 */
 	public R findBy(SearchConfig searchConfig);
 
+	/**
+	 * The base class of the hunters.
+	 *
+	 * @param <I> the type of the items found
+	 * @param <C> the type of the search context
+	 * @param <R> the type of the search result
+	 */
 	static abstract class Abst<I, C extends SearchContext<I>, R extends SearchResult<I>> implements Component {
 
 		PathHelper pathHelper;
@@ -138,10 +205,16 @@ public interface ClassPathScanner<I, R extends SearchResult<I>> {
 			return defaultPathScannerClassLoaderManager.get(client);
 		}
 
+		/**
+		 * {@inheritDoc}
+		 */
 		public R find() {
 			return findBy(SearchConfig.create());
 		}
 
+		/**
+		 * {@inheritDoc}
+		 */
 		public R findBy(SearchConfig input) {
 			SearchConfig searchConfig = input.isInitialized() ? input : input.createCopy();
 			C context = searchConfig.isInitialized() ? searchConfig.getSearchContext() : searchConfig.init(this);
@@ -328,6 +401,9 @@ public interface ClassPathScanner<I, R extends SearchResult<I>> {
 			return true;
 		}
 
+		/**
+		 * Closes all the search results of this hunter that are still open.
+		 */
 		public synchronized void closeSearchResults() {
 			Collection<SearchResult<I>> searchResults = this.searchResults;
 			if (searchResults != null) {
