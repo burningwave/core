@@ -66,6 +66,10 @@ import org.burningwave.core.iterable.IterableObjectHelper.IterationConfig.WithOu
 import org.burningwave.core.iterable.IterableObjectHelper.IterationConfig.WithOutputOfMap;
 import org.burningwave.core.iterable.Properties.Event;
 
+/**
+ * The implementation of {@link IterableObjectHelper}: use the interface, and get the component through
+ * {@link org.burningwave.core.assembler.StaticComponentContainer#IterableObjectHelper}.
+ */
 @SuppressWarnings("unchecked")
 public class IterableObjectHelperImpl implements IterableObjectHelper, Properties.Listener, Identifiable {
 	Predicate<Object> defaultMinimumCollectionSizeForParallelIterationPredicate;
