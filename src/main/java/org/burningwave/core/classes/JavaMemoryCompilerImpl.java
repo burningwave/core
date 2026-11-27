@@ -183,6 +183,7 @@ public class JavaMemoryCompilerImpl implements JavaMemoryCompiler, Component {
 					compiledFiles.forEach((className, byteCode) -> {
 						JavaClass.use(byteCode, (javaClass) -> javaClass.storeToClassPath(storedFilesClassPath));
 					});
+					FileSystemItem.ofPath(storedFilesClassPath).refresh();
 				}
 				Collection<String> classNames = compiledFiles.keySet();
 				ManagedLoggerRepository.logInfo(getClass()::getName,
