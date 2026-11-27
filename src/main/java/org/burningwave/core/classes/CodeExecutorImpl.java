@@ -47,6 +47,10 @@ import org.burningwave.core.iterable.IterableObjectHelper.ResolveConfig;
 import org.burningwave.core.iterable.Properties;
 
 
+/**
+ * The implementation of {@link CodeExecutor}: use the interface, and get the code executor through
+ * {@link org.burningwave.core.assembler.ComponentSupplier#getCodeExecutor()}.
+ */
 @SuppressWarnings("unchecked")
 public class CodeExecutorImpl implements CodeExecutor, Component {
 	private ClassFactory classFactory;
@@ -255,6 +259,9 @@ public class CodeExecutorImpl implements CodeExecutor, Component {
 		return executableClass;
 	}
 
+	/**
+	 * Closes this code executor, which stops listening to the changes of its configuration.
+	 */
 	@Override
 	public void close() {
 		if (config instanceof Properties) {

@@ -79,6 +79,10 @@ import org.burningwave.core.io.FileSystemItem;
 import org.burningwave.core.io.PathHelper;
 
 
+/**
+ * The implementation of {@link JavaMemoryCompiler}: use the interface, and get the compiler through
+ * {@link org.burningwave.core.assembler.ComponentSupplier#getJavaMemoryCompiler()}.
+ */
 @SuppressWarnings({"rawtypes", "unchecked"})
 public class JavaMemoryCompilerImpl implements JavaMemoryCompiler, Component {
 	PathHelper pathHelper;
@@ -270,6 +274,9 @@ public class JavaMemoryCompilerImpl implements JavaMemoryCompiler, Component {
 		}
 	}
 
+	/**
+	 * Closes this compiler and releases its resources.
+	 */
 	@Override
 	public void close() {
 		closeResources(() -> compiledClassesRepository == null, task -> {

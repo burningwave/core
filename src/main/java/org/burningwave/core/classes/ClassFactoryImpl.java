@@ -47,6 +47,10 @@ import org.burningwave.core.io.PathHelper;
 import org.burningwave.core.iterable.Properties;
 import org.burningwave.core.iterable.Properties.Event;
 
+/**
+ * The implementation of {@link ClassFactory}: use the interface, and get the class factory through
+ * {@link org.burningwave.core.assembler.ComponentSupplier#getClassFactory()}.
+ */
 public class ClassFactoryImpl implements ClassFactory, Component {
 	PathHelper pathHelper;
 	ClassPathHelper classPathHelper;
@@ -80,6 +84,19 @@ public class ClassFactoryImpl implements ClassFactory, Component {
 		checkAndListenTo(config);
 	}
 
+	/**
+	 * Resets the default class loader of this class factory when the
+	 * {@link ClassFactory.Configuration.Key#DEFAULT_CLASS_LOADER} property changes, so that it is retrieved again the
+	 * next time that it is needed.
+	 *
+	 * @param <K> the type of the keys of the properties
+	 * @param <V> the type of the values of the properties
+	 * @param properties the properties that changed
+	 * @param event the kind of change
+	 * @param key the key of the property that changed
+	 * @param newValue the new value of the property
+	 * @param previousValue the previous value of the property
+	 */
 	@Override
 	public <K, V> void processChangeNotification(Properties properties, Event event, K key, V newValue,
 			V previousValue) {
@@ -201,6 +218,9 @@ public class ClassFactoryImpl implements ClassFactory, Component {
 		this.defaultClassLoaderManager.reset();
 	}
 
+	/**
+	 * Closes this class factory, its class retrievers included.
+	 */
 	@Override
 	public void close() {
 		this.defaultClassLoaderManager.close();

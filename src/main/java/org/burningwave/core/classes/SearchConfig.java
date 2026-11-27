@@ -469,10 +469,10 @@ public class SearchConfig implements Closeable {
 
 	/**
 	 * Sets whether the paths contained in other paths of the search are removed, so that they are not scanned twice.
-	 * The paths are optimized only if the find mode has been set through {@link #findInAllChildren()} or
-	 * {@link #findRecursiveInChildren()} and the configuration has no file filters: with {@link #findInChildren()} they
-	 * are not optimized, while with the other find modes, the default one included, the search throws an
-	 * {@link IllegalArgumentException}.
+	 * The paths are optimized only if the configuration has no file filters and its find mode has been set through
+	 * {@link #findInAllChildren()} or {@link #findRecursiveInChildren()}. With file filters, or with
+	 * {@link #findInChildren()}, they are not optimized; without file filters and with the other find modes, the
+	 * default one included, the search throws an {@link IllegalArgumentException}.
 	 *
 	 * @param flag {@code true} to remove the paths contained in other paths
 	 * @return this configuration

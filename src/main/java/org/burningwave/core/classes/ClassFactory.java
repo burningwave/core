@@ -55,21 +55,74 @@ import org.burningwave.core.io.FileSystemItem;
 import org.burningwave.core.io.PathHelper;
 import org.burningwave.core.iterable.IterableObjectHelper.ResolveConfig;
 
+/**
+ * Compiles source code in memory and loads the classes that it declares. The source code is supplied through
+ * {@link UnitSourceGenerator} objects, and the classes are defined, by default, in the default class loader of the
+ * class factory, set through the {@link Configuration.Key#DEFAULT_CLASS_LOADER} property.
+ * <p>
+ * {@link #loadOrBuildAndDefine(UnitSourceGenerator...)} returns a {@link ClassRetriever}, which loads each class
+ * through the class loader if the class loader can already find it; otherwise it compiles the sources, only once, and
+ * defines the class:
+ * <pre>{@code
+ * UnitSourceGenerator unitSG = UnitSourceGenerator.create("org.example").addClass(
+ *     ClassSourceGenerator.create(
+ *         TypeDeclarationSourceGenerator.create("Greeter")
+ *     ).addModifier(Modifier.PUBLIC).addMethod(
+ *         FunctionSourceGenerator.create("greet").setReturnType(String.class)
+ *         .addModifier(Modifier.PUBLIC).addBodyCodeLine("return \"Hello\";")
+ *     )
+ * );
+ * try (ClassFactory.ClassRetriever classRetriever = componentSupplier.getClassFactory().loadOrBuildAndDefine(unitSG)) {
+ *     Class<?> greeterClass = classRetriever.get("org.example.Greeter");
+ * }
+ * }</pre>
+ * The class factory is supplied by {@link ComponentSupplier#getClassFactory()}.
+ */
 public interface ClassFactory {
 
+	/**
+	 * The configuration of the class factory.
+	 */
 	public static abstract class Configuration {
 
+		/**
+		 * The keys of the configuration properties of the class factory.
+		 */
 		public static abstract class Key {
 
+			/**
+			 * The key of the property that sets the default class loader of the class factory, where the classes are
+			 * defined: its value can be a function that receives the component supplier and returns the class loader,
+			 * or the source code that returns it. By default it is the {@link PathScannerClassLoader} of the component
+			 * container.
+			 */
 			public static final String DEFAULT_CLASS_LOADER = "class-factory.default-class-loader";
 
+			/**
+			 * The key of the group of paths where a {@link ClassRetriever} searches the classes required by the
+			 * generated classes that its class loader cannot find: by default the class paths and the class
+			 * repositories of the {@link JavaMemoryCompiler}, plus the paths of the
+			 * {@link #ADDITIONAL_CLASS_REPOSITORIES_FOR_DEFAULT_CLASS_LOADER} group.
+			 */
 			public static final String CLASS_REPOSITORIES_FOR_DEFAULT_CLASS_LOADER = PathHelper.Configuration.Key.PATHS_PREFIX + "class-factory.default-class-loader.class-repositories";
+			/**
+			 * The key of the group of paths added to the {@link #CLASS_REPOSITORIES_FOR_DEFAULT_CLASS_LOADER} group,
+			 * empty by default.
+			 */
 			public static final String ADDITIONAL_CLASS_REPOSITORIES_FOR_DEFAULT_CLASS_LOADER =
 				PathHelper.Configuration.Key.PATHS_PREFIX + "class-factory.default-class-loader." + CodeExecutor.Configuration.Key.PROPERTIES_FILE_SUPPLIER_KEY + ".additional-class-repositories";
+			/**
+			 * The key of the property that sets how the class factory recognizes the class files when it reads the byte
+			 * code of the classes from the class repositories, by default the value of the
+			 * {@link ClassPathScanner.Configuration.Key#DEFAULT_CHECK_FILE_OPTIONS} property.
+			 */
 			public static final String BYTE_CODE_HUNTER_SEARCH_CONFIG_CHECK_FILE_OPTIONS = "class-factory.byte-code-hunter.search-config.check-file-option";
 
 		}
 
+		/**
+		 * The default values of the configuration properties of the class factory.
+		 */
 		public final static Map<String, Object> DEFAULT_VALUES;
 
 		static {
@@ -103,6 +156,19 @@ public interface ClassFactory {
 		}
 	}
 
+	/**
+	 * Creates a class factory. Usually it is not called directly: the class factory is supplied by
+	 * {@link ComponentSupplier#getClassFactory()}.
+	 *
+	 * @param byteCodeHunter the byte code hunter used to read the classes from the class repositories
+	 * @param classPathHunterSupplier the supplier of the class path hunter
+	 * @param javaMemoryCompiler the compiler of the sources
+	 * @param pathHelper the path helper used to resolve the paths of the configuration
+	 * @param classPathHelper the class path helper that finds the class paths of the classes required
+	 * @param defaultClassLoaderSupplier the default class loader, or a supplier of it
+	 * @param config the configuration of the class factory
+	 * @return the new class factory
+	 */
 	public static ClassFactory create(
 		ByteCodeHunter byteCodeHunter,
 		Supplier<ClassPathHunter> classPathHunterSupplier,
@@ -123,14 +189,47 @@ public interface ClassFactory {
 		);
 	}
 
+	/**
+	 * Prepares the loading of the classes declared by the source generators in the default class loader of the class
+	 * factory: see {@link #loadOrBuildAndDefine(LoadOrBuildAndDefineConfigAbst)}.
+	 *
+	 * @param unitsCode the source generators of the compilation units
+	 * @return the class retriever of the classes, which must be closed when it is no longer needed
+	 */
 	public ClassRetriever loadOrBuildAndDefine(UnitSourceGenerator... unitsCode);
 
+	/**
+	 * Prepares the loading of the classes declared by the source generators of a configuration. The returned
+	 * {@link ClassRetriever} loads each class through the class loader of the configuration, or the default class
+	 * loader of the class factory, if that class loader can find it; otherwise it compiles the sources in a background
+	 * task, only once, and defines the class from the compiled byte code. Unless
+	 * {@link LoadOrBuildAndDefineConfig#virtualizeClasses(boolean)} disables it, each generated class also implements
+	 * {@link org.burningwave.core.Virtual}.
+	 *
+	 * @param <L> the type of the configuration
+	 * @param config the configuration, usually a {@link LoadOrBuildAndDefineConfig}
+	 * @return the class retriever of the classes, which must be closed when it is no longer needed
+	 */
 	public <L extends LoadOrBuildAndDefineConfigAbst<L>> ClassRetriever loadOrBuildAndDefine(L config);
 
+	/**
+	 * Closes all the class retrievers created by this class factory that are still open.
+	 */
 	public void closeClassRetrievers();
 
+	/**
+	 * Resets this class factory: the default class loader is retrieved again from the configuration the next time that
+	 * it is needed.
+	 *
+	 * @param closeClassRetrievers if {@code true}, also closes the class retrievers created by this class factory
+	 */
 	public void reset(boolean closeClassRetrievers);
 
+	/**
+	 * Retrieves the classes prepared by {@link ClassFactory#loadOrBuildAndDefine(LoadOrBuildAndDefineConfigAbst)}: each
+	 * class is loaded through the class loader of the retriever if it can find it, otherwise it is compiled, only once
+	 * for all the classes, and defined. It must be closed when it is no longer needed.
+	 */
 	public static class ClassRetriever implements Closeable {
 		ClassLoader classLoader;
 		ClassFactory classFactory;
@@ -169,6 +268,16 @@ public interface ClassFactory {
 			this.useOneShotJavaCompiler = useOneShotJavaCompiler;
 		}
 
+		/**
+		 * Returns a class: if the class loader of this retriever cannot find it, the sources are compiled, if they have
+		 * not been yet, and the class is defined from the compiled byte code. The classes that the class requires and
+		 * that the class loader cannot find are searched in the class repositories of the configuration and in the
+		 * class paths used by the compiler. If the class cannot be found, this method throws a
+		 * {@link ClassNotFoundException}, even though it does not declare it.
+		 *
+		 * @param className the name of the class
+		 * @return the class
+		 */
 		public Class<?> get(String className) {
 			try {
 				try {
@@ -348,6 +457,11 @@ public interface ClassFactory {
 			return retrievedBytecodes;
 		}
 
+		/**
+		 * Returns all the classes declared by the source generators of this retriever, loading or defining them.
+		 *
+		 * @return the classes
+		 */
 		public Collection<Class<?>> getAllCompiledClasses() {
 			Collection<Class<?>> classes = new HashSet<>();
 			for(String className : uSGClassNames) {
@@ -356,6 +470,12 @@ public interface ClassFactory {
 			return classes;
 		}
 
+		/**
+		 * Returns some classes, as {@link #get(String)} does.
+		 *
+		 * @param classesName the names of the classes
+		 * @return the classes
+		 */
 		public Collection<Class<?>> get(String... classesName) {
 			Collection<Class<?>> classes = new HashSet<>();
 			for(String className : classesName) {
@@ -364,6 +484,10 @@ public interface ClassFactory {
 			return classes;
 		}
 
+		/**
+		 * Closes this retriever in a background task: it unregisters it from its class loader, which is closed if it is
+		 * a {@link MemoryClassLoader} without other clients, and releases the result of the compilation.
+		 */
 		@Override
 		public void close() {
 			closeResources(() -> this.classLoader == null, task -> {
