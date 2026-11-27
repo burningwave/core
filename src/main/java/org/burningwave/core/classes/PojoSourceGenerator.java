@@ -49,9 +49,28 @@ import java.util.function.Predicate;
 import org.burningwave.core.function.PentaConsumer;
 import org.burningwave.core.function.TriConsumer;
 
+/**
+ * Generates the source code of a POJO class that extends a class or implements interfaces: its constructors call the
+ * ones of the superclass, and the abstract getter and setter methods are implemented on private fields, which the
+ * builders can customize:
+ * <pre>{@code
+ * ClassSourceGenerator pojoSG = PojoSourceGenerator.create().generate(
+ *     "org.example.Person", Comparable.class, PersonInterface.class
+ * );
+ * }</pre>
+ */
 public class PojoSourceGenerator {
+	/**
+	 * The value of the options with no option enabled.
+	 */
 	public static int ALL_OPTIONS_DISABLED = 0b00000000;
+	/**
+	 * The option that adds a static {@code create} method for each constructor, which is no longer public.
+	 */
 	public static int BUILDING_METHODS_CREATION_ENABLED = 0b00000001;
+	/**
+	 * The option that makes the generated code use the fully qualified names of the types.
+	 */
 	public static int USE_OF_FULLY_QUALIFIED_CLASS_NAMES_ENABLED = 0b00000010;
 
 	private TriConsumer<PojoSourceGenerator, ClassSourceGenerator, Map<String, VariableSourceGenerator>> fieldsBuilder;
@@ -71,6 +90,12 @@ public class PojoSourceGenerator {
 		this.extraElementsBuilder = extraElementsBuilder;
 	}
 
+	/**
+	 * Creates a generator with the default builders: the setters assign the parameter to the field with the same name
+	 * of the property, and the getters return it.
+	 *
+	 * @return the new generator
+	 */
 	public static PojoSourceGenerator create() {
 		return new PojoSourceGenerator(
 			(pSG, cls, fieldsMap) -> {
@@ -88,21 +113,49 @@ public class PojoSourceGenerator {
 		);
 	}
 
+	/**
+	 * Sets the builder that adds the fields to the class.
+	 *
+	 * @param fieldsBuilder the builder, which receives this generator, the generator of the class and the fields,
+	 * mapped by name
+	 * @return this generator
+	 */
 	public PojoSourceGenerator setFieldsBuilder(TriConsumer<PojoSourceGenerator, ClassSourceGenerator, Map<String, VariableSourceGenerator>> fieldsBuilder) {
 		this.fieldsBuilder = fieldsBuilder;
 		return this;
 	}
 
+	/**
+	 * Sets the builder of the body of the setter methods.
+	 *
+	 * @param setterMethodsBodyBuilder the builder, which receives this generator, the generator of the class, the
+	 * generator of the method, the method implemented and the options
+	 * @return this generator
+	 */
 	public PojoSourceGenerator setSetterMethodsBodyBuilder(PentaConsumer<PojoSourceGenerator, ClassSourceGenerator, FunctionSourceGenerator, Method, Integer> setterMethodsBodyBuilder) {
 		this.setterMethodsBodyBuilder = setterMethodsBodyBuilder;
 		return this;
 	}
 
+	/**
+	 * Sets the builder of the body of the getter methods.
+	 *
+	 * @param getterMethodsBodyBuilder the builder, which receives this generator, the generator of the class, the
+	 * generator of the method, the method implemented and the options
+	 * @return this generator
+	 */
 	public PojoSourceGenerator setGetterMethodsBodyBuilder(PentaConsumer<PojoSourceGenerator, ClassSourceGenerator, FunctionSourceGenerator, Method, Integer> getterMethodsBodyBuilder) {
 		this.getterMethodsBodyBuilder = getterMethodsBodyBuilder;
 		return this;
 	}
 
+	/**
+	 * Sets the builder that adds other elements to the class.
+	 *
+	 * @param extraElementsBuilder the builder, which receives this generator, the generator of the class, the
+	 * superclass, the interfaces and the options
+	 * @return this generator
+	 */
 	public PojoSourceGenerator setExtraElementsBuilder(
 		PentaConsumer<PojoSourceGenerator, ClassSourceGenerator, Class<?>, Collection<Class<?>>, Integer> extraElementsBuilder
 	) {
@@ -110,10 +163,25 @@ public class PojoSourceGenerator {
 		return this;
 	}
 
+	/**
+	 * Generates the source code of a POJO class without options.
+	 *
+	 * @param className the fully qualified name of the class
+	 * @param superClasses the class to extend and the interfaces to implement
+	 * @return the generator of the class
+	 */
 	public ClassSourceGenerator generate(String className, Class<?>... superClasses) {
 		return generate(className, ALL_OPTIONS_DISABLED, superClasses);
 	}
 
+	/**
+	 * Generates the source code of a POJO class.
+	 *
+	 * @param className the fully qualified name of the class
+	 * @param options the options, combined through the bitwise OR, such as {@link #BUILDING_METHODS_CREATION_ENABLED}
+	 * @param superClasses the class to extend and the interfaces to implement
+	 * @return the generator of the class
+	 */
 	public ClassSourceGenerator generate(String className, int options, Class<?>... superClasses) {
 		if (className.contains("$")) {
 			org.burningwave.core.assembler.StaticComponentContainer.Driver.throwException("{} Pojo could not be a inner class", className);
@@ -213,10 +281,22 @@ public class PojoSourceGenerator {
 		return cls;
 	}
 
+	/**
+	 * Tells whether the options enable the use of the fully qualified names of the types.
+	 *
+	 * @param options the options
+	 * @return {@code true} if the option is enabled
+	 */
 	public boolean isUseFullyQualifiedClassNamesEnabled(int options) {
 		return (options & USE_OF_FULLY_QUALIFIED_CLASS_NAMES_ENABLED) != 0;
 	}
 
+	/**
+	 * Tells whether the options enable the creation of the static {@code create} methods.
+	 *
+	 * @param options the options
+	 * @return {@code true} if the option is enabled
+	 */
 	public boolean isBuildingMethodsCreationEnabled(int options) {
 		return (options & BUILDING_METHODS_CREATION_ENABLED) != 0;
 	}

@@ -32,6 +32,16 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Optional;
 
+/**
+ * The generator of a block of code, such as the body of a method, made of code and of other source generators between
+ * two delimiters. It also lists types to import, and it is the code that the {@link CodeExecutor} executes:
+ * <pre>{@code
+ * BodySourceGenerator body = BodySourceGenerator.createSimple()
+ *     .useType(ArrayList.class)
+ *     .addCodeLine("List<String> list = new ArrayList<>();")
+ *     .addCodeLine("return list;");
+ * }</pre>
+ */
 @SuppressWarnings("unchecked")
 public class BodySourceGenerator extends SourceGenerator.Abst {
 
@@ -46,40 +56,87 @@ public class BodySourceGenerator extends SourceGenerator.Abst {
 
 	BodySourceGenerator() {}
 
+	/**
+	 * Creates a block between braces, with indented elements.
+	 *
+	 * @return the new generator
+	 */
 	public static BodySourceGenerator create() {
 		return new BodySourceGenerator().setDelimiters("{\n", "\n}").setElementPrefix("\t");
 	}
 
+	/**
+	 * Creates a block without delimiters and without indentation.
+	 *
+	 * @return the new generator
+	 */
 	public static BodySourceGenerator createSimple() {
 		return new BodySourceGenerator().setDelimiters(null, null).setElementPrefix(null);
 	}
 
+	/**
+	 * Sets the separator of the elements of the block, a space by default.
+	 *
+	 * @param elementSeparator the separator
+	 * @return this generator
+	 */
 	public BodySourceGenerator setBodyElementSeparator(String elementSeparator) {
 		this.elementSeparator = elementSeparator;
 		return this;
 	}
 
+	/**
+	 * Sets the prefix of each line of the block, such as an indentation.
+	 *
+	 * @param elementPrefix the prefix, or {@code null} for none
+	 * @return this generator
+	 */
 	public BodySourceGenerator setElementPrefix(String elementPrefix) {
 		this.elementPrefix = elementPrefix;
 		return this;
 	}
 
+	/**
+	 * Sets the delimiters of the block, such as an opening and a closing brace.
+	 *
+	 * @param startingDelimiter the starting delimiter, or {@code null} for none
+	 * @param endingDelimiter the ending delimiter, or {@code null} for none
+	 * @return this generator
+	 */
 	public BodySourceGenerator setDelimiters(String startingDelimiter, String endingDelimiter) {
 		this.startingDelimiter = startingDelimiter;
 		this.endingDelimiter = endingDelimiter;
 		return this;
 	}
 
+	/**
+	 * Sets the starting delimiter of the block.
+	 *
+	 * @param startingDelimiter the starting delimiter, or {@code null} for none
+	 * @return this generator
+	 */
 	public BodySourceGenerator setStartingDelimiter(String startingDelimiter) {
 		this.startingDelimiter = startingDelimiter;
 		return this;
 	}
 
+	/**
+	 * Sets the ending delimiter of the block.
+	 *
+	 * @param endingDelimiter the ending delimiter, or {@code null} for none
+	 * @return this generator
+	 */
 	public BodySourceGenerator setEndingDelimiter(String endingDelimiter) {
 		this.endingDelimiter = endingDelimiter;
 		return this;
 	}
 
+	/**
+	 * Adds the code made by source generators.
+	 *
+	 * @param generators the source generators
+	 * @return this generator
+	 */
 	public BodySourceGenerator addElement(SourceGenerator... generators) {
 		Optional.ofNullable(this.bodyGenerators).orElseGet(() -> this.bodyGenerators = new ArrayList<>());
 		for (SourceGenerator generator : generators) {
@@ -88,6 +145,12 @@ public class BodySourceGenerator extends SourceGenerator.Abst {
 		return this;
 	}
 
+	/**
+	 * Adds code on the current line, without starting a new one.
+	 *
+	 * @param elements the code
+	 * @return this generator
+	 */
 	public BodySourceGenerator addCode(String... elements) {
 		Optional.ofNullable(this.bodyGenerators).orElseGet(() -> this.bodyGenerators = new ArrayList<>());
 		for (String element : elements) {
@@ -108,6 +171,12 @@ public class BodySourceGenerator extends SourceGenerator.Abst {
 		return bodyGenerators == null || bodyGenerators.isEmpty();
 	}
 
+	/**
+	 * Adds lines of code: each of them starts a new line, unless the block is empty.
+	 *
+	 * @param codes the lines of code
+	 * @return this generator
+	 */
 	public BodySourceGenerator addCodeLine(String... codes) {
 		if (codes.length > 0) {
 			for (String code : codes) {
@@ -119,6 +188,12 @@ public class BodySourceGenerator extends SourceGenerator.Abst {
 		return this;
 	}
 
+	/**
+	 * Adds the code made by the source generators in a collection.
+	 *
+	 * @param generators the source generators
+	 * @return this generator
+	 */
 	public BodySourceGenerator addAllElements(Collection<? extends SourceGenerator> generators) {
 		Optional.ofNullable(this.bodyGenerators).orElseGet(() -> this.bodyGenerators = new ArrayList<>());
 		generators.forEach(generator -> {
@@ -159,6 +234,12 @@ public class BodySourceGenerator extends SourceGenerator.Abst {
 		return types;
 	}
 
+	/**
+	 * Makes the compilation unit, or the code executor, import types used by the code.
+	 *
+	 * @param classes the types
+	 * @return this generator
+	 */
 	public BodySourceGenerator useType(java.lang.Class<?>... classes) {
 		Optional.ofNullable(this.usedTypes).orElseGet(() -> this.usedTypes = new ArrayList<>());
 		for (java.lang.Class<?> cls : classes) {
@@ -186,6 +267,12 @@ public class BodySourceGenerator extends SourceGenerator.Abst {
 
 
 
+	/**
+	 * Makes the compilation unit, or the code executor, import types used by the code.
+	 *
+	 * @param classes the fully qualified names of the types
+	 * @return this generator
+	 */
 	public BodySourceGenerator useType(String... classes) {
 		Optional.ofNullable(this.usedTypes).orElseGet(() -> this.usedTypes = new ArrayList<>());
 		for (String cls : classes) {
@@ -194,6 +281,12 @@ public class BodySourceGenerator extends SourceGenerator.Abst {
 		return this;
 	}
 
+	/**
+	 * Makes the compilation unit, or the code executor, import the types in the collections.
+	 *
+	 * @param classCollections the collections of fully qualified names of types
+	 * @return this generator
+	 */
 	public BodySourceGenerator useTypes(Collection<String>... classCollections) {
 		Optional.ofNullable(this.usedTypes).orElseGet(() -> this.usedTypes = new ArrayList<>());
 		for (Collection<String> classes : classCollections) {
@@ -204,6 +297,11 @@ public class BodySourceGenerator extends SourceGenerator.Abst {
 		return this;
 	}
 
+	/**
+	 * Returns the source code of the block.
+	 *
+	 * @return the source code
+	 */
 	@Override
 	public String make() {
 		return getOrEmpty(startingDelimiter, getBodyCode(), endingDelimiter);

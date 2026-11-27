@@ -34,6 +34,10 @@ import java.util.Collection;
 import java.util.Iterator;
 import java.util.Optional;
 
+/**
+ * The generator of a method or of a constructor, with its modifiers, generics, return type, parameters, exceptions and
+ * body. Without a body, the method ends with a semicolon, as an abstract method does.
+ */
 public class FunctionSourceGenerator extends SourceGenerator.Abst {
 
 	private static final long serialVersionUID = -701718231919943913L;
@@ -54,10 +58,22 @@ public class FunctionSourceGenerator extends SourceGenerator.Abst {
 		this.name = name;
 	}
 
+	/**
+	 * Creates the generator of a method.
+	 *
+	 * @param name the name of the method
+	 * @return the new generator
+	 */
 	public static FunctionSourceGenerator create(String name) {
 		return new FunctionSourceGenerator(name);
 	}
 
+	/**
+	 * Creates the generator of a function without a name, such as a constructor, whose name is set by
+	 * {@link ClassSourceGenerator#addConstructor(FunctionSourceGenerator...)}.
+	 *
+	 * @return the new generator
+	 */
 	public static FunctionSourceGenerator create() {
 		return new FunctionSourceGenerator(null);
 	}
@@ -67,6 +83,12 @@ public class FunctionSourceGenerator extends SourceGenerator.Abst {
 		return this;
 	}
 
+	/**
+	 * Adds modifiers to the method, combined with the previous ones.
+	 *
+	 * @param modifier the modifiers, as the constants of {@link java.lang.reflect.Modifier}
+	 * @return this generator
+	 */
 	public FunctionSourceGenerator addModifier(Integer modifier) {
 		if (this.modifier == null) {
 			this.modifier = modifier;
@@ -76,16 +98,33 @@ public class FunctionSourceGenerator extends SourceGenerator.Abst {
 		return this;
 	}
 
+	/**
+	 * Makes the method a default method of an interface.
+	 *
+	 * @return this generator
+	 */
 	public FunctionSourceGenerator setDefault() {
 		this.defaultFunction = true;
 		return this;
 	}
 
+	/**
+	 * Sets the type parameters of a generic method, such as {@code <T>}, through a declaration made of generics.
+	 *
+	 * @param typesDeclaration the declaration of the type parameters
+	 * @return this generator
+	 */
 	public FunctionSourceGenerator setTypeDeclaration(TypeDeclarationSourceGenerator typesDeclaration) {
 		this.typesDeclaration = typesDeclaration;
 		return this;
 	}
 
+	/**
+	 * Sets the return type, which is not imported.
+	 *
+	 * @param name the simple name of the return type
+	 * @return this generator
+	 */
 	public FunctionSourceGenerator setReturnType(String name) {
 		this.returnType = TypeDeclarationSourceGenerator.create(name);
 		return this;
@@ -95,20 +134,44 @@ public class FunctionSourceGenerator extends SourceGenerator.Abst {
 		return returnType;
 	}
 
+	/**
+	 * Sets the return type.
+	 *
+	 * @param returnType the declaration of the return type
+	 * @return this generator
+	 */
 	public FunctionSourceGenerator setReturnType(TypeDeclarationSourceGenerator returnType) {
 		this.returnType = returnType;
 		return this;
 	}
 
+	/**
+	 * Sets as return type a type parameter, such as {@code T}.
+	 *
+	 * @param returnType the generic, whose name becomes the return type
+	 * @return this generator
+	 */
 	public FunctionSourceGenerator setReturnType(GenericSourceGenerator returnType) {
 		return setReturnType(TypeDeclarationSourceGenerator.create(returnType.getName()));
 	}
 
+	/**
+	 * Sets the return type, which is imported if it is public.
+	 *
+	 * @param returnType the class of the return type
+	 * @return this generator
+	 */
 	public FunctionSourceGenerator setReturnType(java.lang.Class<?> returnType) {
 		this.returnType = TypeDeclarationSourceGenerator.create(returnType);
 		return this;
 	}
 
+	/**
+	 * Adds parameters to the method.
+	 *
+	 * @param parameters the generators of the parameters
+	 * @return this generator
+	 */
 	public FunctionSourceGenerator addParameter(VariableSourceGenerator... parameters) {
 		Optional.ofNullable(this.parameters).orElseGet(() -> this.parameters = new ArrayList<>());
 		for (VariableSourceGenerator parameter : parameters) {
@@ -117,6 +180,12 @@ public class FunctionSourceGenerator extends SourceGenerator.Abst {
 		return this;
 	}
 
+	/**
+	 * Adds exceptions to the {@code throws} clause of the method.
+	 *
+	 * @param throwables the declarations of the exceptions
+	 * @return this generator
+	 */
 	public FunctionSourceGenerator addThrowable(TypeDeclarationSourceGenerator... throwables) {
 		Optional.ofNullable(this.throwables).orElseGet(() -> this.throwables = new ArrayList<>());
 		for (TypeDeclarationSourceGenerator throwable : throwables) {
@@ -129,6 +198,12 @@ public class FunctionSourceGenerator extends SourceGenerator.Abst {
 		return this.parameters;
 	}
 
+	/**
+	 * Adds lines of code before the method, such as comments.
+	 *
+	 * @param codes the lines of code
+	 * @return this generator
+	 */
 	public FunctionSourceGenerator addOuterCodeLine(String... codes) {
 		Optional.ofNullable(this.outerCode).orElseGet(() -> this.outerCode = new ArrayList<>());
 		for (String code : codes) {
@@ -141,6 +216,12 @@ public class FunctionSourceGenerator extends SourceGenerator.Abst {
 		return this;
 	}
 
+	/**
+	 * Adds annotations to the method.
+	 *
+	 * @param annotations the annotations
+	 * @return this generator
+	 */
 	public FunctionSourceGenerator addAnnotation(AnnotationSourceGenerator... annotations) {
 		Optional.ofNullable(this.annotations).orElseGet(() -> this.annotations = new ArrayList<>());
 		for (AnnotationSourceGenerator annotation : annotations) {
@@ -149,23 +230,47 @@ public class FunctionSourceGenerator extends SourceGenerator.Abst {
 		return this;
 	}
 
+	/**
+	 * Sets the body of the method.
+	 *
+	 * @param body the body
+	 * @return this generator
+	 */
 	public FunctionSourceGenerator setBody(BodySourceGenerator body) {
 		this.body = body.setDelimiters("{\n", "\n}").setElementPrefix("\t");
 		return this;
 	}
 
+	/**
+	 * Adds code to the body of the method, on the current line.
+	 *
+	 * @param codes the code
+	 * @return this generator
+	 */
 	public FunctionSourceGenerator addBodyCode(String... codes) {
 		Optional.ofNullable(this.body).orElseGet(() -> this.body = BodySourceGenerator.create());
 		this.body.addCode(codes);
 		return this;
 	}
 
+	/**
+	 * Adds lines of code to the body of the method.
+	 *
+	 * @param code the lines of code
+	 * @return this generator
+	 */
 	public FunctionSourceGenerator addBodyCodeLine(String... code) {
 		Optional.ofNullable(this.body).orElseGet(() -> this.body = BodySourceGenerator.create());
 		this.body.addCodeLine(code);
 		return this;
 	}
 
+	/**
+	 * Adds the code made by source generators to the body of the method.
+	 *
+	 * @param generators the source generators
+	 * @return this generator
+	 */
 	public FunctionSourceGenerator addBodyElement(SourceGenerator... generators) {
 		Optional.ofNullable(this.body).orElseGet(() -> this.body = BodySourceGenerator.create());
 		for (SourceGenerator generator : generators) {
@@ -174,6 +279,12 @@ public class FunctionSourceGenerator extends SourceGenerator.Abst {
 		return this;
 	}
 
+	/**
+	 * Makes the compilation unit import types used by the method, for example in its body.
+	 *
+	 * @param classes the types
+	 * @return this generator
+	 */
 	public FunctionSourceGenerator useType(java.lang.Class<?>... classes) {
 		Optional.ofNullable(this.usedTypes).orElseGet(() -> this.usedTypes = new ArrayList<>());
 		for (Class<?> cls : classes) {
@@ -250,6 +361,11 @@ public class FunctionSourceGenerator extends SourceGenerator.Abst {
 		).orElseGet(() -> null);
 	}
 
+	/**
+	 * Returns the source code of the method.
+	 *
+	 * @return the source code
+	 */
 	@Override
 	public String make() {
 		return getOrEmpty(

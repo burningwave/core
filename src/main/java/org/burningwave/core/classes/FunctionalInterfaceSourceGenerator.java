@@ -38,13 +38,30 @@ import org.burningwave.core.function.MultiParamsConsumer;
 import org.burningwave.core.function.MultiParamsFunction;
 import org.burningwave.core.function.MultiParamsPredicate;
 
+/**
+ * Generates the source code of the executors of the {@link CodeExecutor} and of the functional interfaces with more
+ * than two parameters created by the {@link FunctionalInterfaceFactory}.
+ */
 public class FunctionalInterfaceSourceGenerator {
 
 
+	/**
+	 * Creates the generator.
+	 *
+	 * @return the new generator
+	 */
 	public static FunctionalInterfaceSourceGenerator create() {
 		return new FunctionalInterfaceSourceGenerator();
 	}
 
+	/**
+	 * Generates a class that implements {@link org.burningwave.core.Executable}, whose {@code execute} method has the
+	 * given body and receives its arguments in the {@code parameter} array.
+	 *
+	 * @param className the fully qualified name of the class
+	 * @param body the body of the {@code execute} method
+	 * @return the generator of the class
+	 */
 	public ClassSourceGenerator generateExecutor(String className, BodySourceGenerator body) {
 		if (className.contains("$")) {
 			org.burningwave.core.assembler.StaticComponentContainer.Driver.throwException("{} code executor could not be a inner class", className);
@@ -72,6 +89,13 @@ public class FunctionalInterfaceSourceGenerator {
 		return cls;
 	}
 
+	/**
+	 * Generates a consumer interface with a given number of parameters.
+	 *
+	 * @param className the fully qualified name of the interface
+	 * @param parametersLength the number of parameters
+	 * @return the generator of the interface
+	 */
 	public ClassSourceGenerator generateConsumer(String className, int parametersLength) {
 		String classSimpleName = Classes.retrieveSimpleName(className);
 		if (className.contains("$")) {
@@ -109,6 +133,13 @@ public class FunctionalInterfaceSourceGenerator {
 		return cls;
 	}
 
+	/**
+	 * Generates a predicate interface with a given number of parameters.
+	 *
+	 * @param className the fully qualified name of the interface
+	 * @param parametersLength the number of parameters
+	 * @return the generator of the interface
+	 */
 	public ClassSourceGenerator generatePredicate(String className, int parametersLength) {
 		String classSimpleName = Classes.retrieveSimpleName(className);
 		if (className.contains("$")) {
@@ -146,6 +177,13 @@ public class FunctionalInterfaceSourceGenerator {
 		return cls;
 	}
 
+	/**
+	 * Generates a function interface with a given number of parameters.
+	 *
+	 * @param className the fully qualified name of the interface
+	 * @param parametersLength the number of parameters
+	 * @return the generator of the interface
+	 */
 	public ClassSourceGenerator generateFunction(String className, int parametersLength) {
 		String classSimpleName = Classes.retrieveSimpleName(className);
 		if (className.contains("$")) {

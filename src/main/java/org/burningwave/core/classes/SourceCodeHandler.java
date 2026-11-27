@@ -39,14 +39,32 @@ import java.util.stream.Collectors;
 import org.burningwave.core.Component;
 
 
+/**
+ * Utility methods for source code: it extracts the name of the class declared by a compilation unit and its imports,
+ * and numbers the lines of the code. The component is supplied by
+ * {@link org.burningwave.core.assembler.StaticComponentContainer#SourceCodeHandler}.
+ */
 public class SourceCodeHandler implements Component {
 
 	private SourceCodeHandler() {}
 
+	/**
+	 * Creates the component. Usually it is not called directly: the component is supplied by
+	 * {@link org.burningwave.core.assembler.StaticComponentContainer#SourceCodeHandler}.
+	 *
+	 * @return the new component
+	 */
 	public static SourceCodeHandler create() {
 		return new SourceCodeHandler();
 	}
 
+	/**
+	 * Returns the fully qualified name of the first class, interface or enum declared at the start of a line of a
+	 * compilation unit.
+	 *
+	 * @param classCode the source code of the compilation unit
+	 * @return the fully qualified name of the class
+	 */
 	public String extractClassName(String classCode) {
 		return
 			Optional.ofNullable(
@@ -61,6 +79,13 @@ public class SourceCodeHandler implements Component {
 			).get(2).get(0);
 	}
 
+	/**
+	 * Returns the imports of a compilation unit: for a static import, the name of the class that contains the imported
+	 * member.
+	 *
+	 * @param classCode the source code of the compilation unit
+	 * @return the names in the imports
+	 */
 	public Collection<String> extractImports(String classCode) {
 		Collection<String> imports = Strings.extractAllGroups(
 			Pattern.compile("import\\s+(.*?)\\s*;"), classCode
@@ -77,10 +102,22 @@ public class SourceCodeHandler implements Component {
 		return finalImports;
 	}
 
+	/**
+	 * Adds the number of each line at its start, as {@link #addLineCounter(String)} does, to some sources.
+	 *
+	 * @param sources the sources
+	 * @return the numbered sources
+	 */
 	public Collection<String> addLineCounter(Collection<String> sources) {
 		return sources.stream().map(source -> addLineCounter(source)).collect(Collectors.toList());
 	}
 
+	/**
+	 * Adds the number of each line at its start, so that the source can be read in a log.
+	 *
+	 * @param source the source
+	 * @return the numbered source
+	 */
 	public String addLineCounter(String source) {
 		StringBuffer newSource = new StringBuffer();
 		String[] lines = source.split("\n");
@@ -97,6 +134,9 @@ public class SourceCodeHandler implements Component {
 	}
 
 
+	/**
+	 * Does nothing: the component has no resources to release.
+	 */
 	@Override
 	public void close() {}
 }

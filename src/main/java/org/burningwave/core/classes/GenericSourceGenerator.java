@@ -32,6 +32,10 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Optional;
 
+/**
+ * The generator of a generic, that is of a type parameter or of a type argument, such as
+ * {@code T extends Comparable<T>} or {@code ? super Number}.
+ */
 public class GenericSourceGenerator extends SourceGenerator.Abst {
 
 	private static final long serialVersionUID = -7508101348682677540L;
@@ -47,20 +51,43 @@ public class GenericSourceGenerator extends SourceGenerator.Abst {
 		this.name = name;
 	}
 
+	/**
+	 * Creates a generic with a name, such as {@code T} or {@code ?}.
+	 *
+	 * @param name the name
+	 * @return the new generator
+	 */
 	public static GenericSourceGenerator create(String name) {
 		return new GenericSourceGenerator(name);
 	}
 
+	/**
+	 * Creates a generic that is a class, which is imported if it is public.
+	 *
+	 * @param cls the class
+	 * @return the new generator
+	 */
 	public static GenericSourceGenerator create(Class<?> cls) {
 		GenericSourceGenerator generic = new GenericSourceGenerator(cls.getSimpleName());
 		generic.type = TypeDeclarationSourceGenerator.create(cls);
 		return generic;
 	}
 
+	/**
+	 * Returns the name of the generic.
+	 *
+	 * @return the name
+	 */
 	public String getName() {
 		return name;
 	}
 
+	/**
+	 * Adds code before the generic.
+	 *
+	 * @param codes the code
+	 * @return this generator
+	 */
 	public GenericSourceGenerator addOuterCode(String... codes) {
 		Optional.ofNullable(this.outerCode).orElseGet(() -> this.outerCode = new ArrayList<>());
 		for (String code : codes) {
@@ -69,6 +96,12 @@ public class GenericSourceGenerator extends SourceGenerator.Abst {
 		return this;
 	}
 
+	/**
+	 * Adds annotations to the generic.
+	 *
+	 * @param annotations the annotations
+	 * @return this generator
+	 */
 	public GenericSourceGenerator addAnnotation(AnnotationSourceGenerator... annotations) {
 		Optional.ofNullable(this.annotations).orElseGet(() -> this.annotations = new ArrayList<>());
 		for (AnnotationSourceGenerator annotation : annotations) {
@@ -77,6 +110,12 @@ public class GenericSourceGenerator extends SourceGenerator.Abst {
 		return this;
 	}
 
+	/**
+	 * Adds upper bounds to the generic, as in {@code T extends Number & Comparable<T>}.
+	 *
+	 * @param hirearchyElements the bounds
+	 * @return this generator
+	 */
 	public GenericSourceGenerator expands(TypeDeclarationSourceGenerator... hirearchyElements) {
 		hirearchyOperator = "extends";
 		this.hirearchyElements = Optional.ofNullable(this.hirearchyElements).orElseGet(ArrayList::new);
@@ -86,6 +125,12 @@ public class GenericSourceGenerator extends SourceGenerator.Abst {
 		return this;
 	}
 
+	/**
+	 * Adds a lower bound to the generic, as in {@code ? super Number}.
+	 *
+	 * @param hirearchyElement the bound
+	 * @return this generator
+	 */
 	public GenericSourceGenerator parentOf(TypeDeclarationSourceGenerator hirearchyElement) {
 		hirearchyOperator = "super";
 		this.hirearchyElements = Optional.ofNullable(this.hirearchyElements).orElseGet(ArrayList::new);
@@ -115,6 +160,11 @@ public class GenericSourceGenerator extends SourceGenerator.Abst {
 		return Optional.ofNullable(annotations).map(annts -> getOrEmpty(annts)).orElseGet(() -> null);
 	}
 
+	/**
+	 * Returns the source code of the generic.
+	 *
+	 * @return the source code
+	 */
 	@Override
 	public String make() {
 		return getOrEmpty(outerCode, getAnnotations(), name, hirearchyOperator, getOrEmpty(hirearchyElements, " & "));

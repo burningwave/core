@@ -41,26 +41,68 @@ import java.util.Optional;
 
 import org.burningwave.core.io.FileSystemItem;
 
+/**
+ * A generator of Java source code: the source generators of this package build compilation units, classes, members and
+ * code blocks through methods that can be chained, and {@link #make()} returns the source code. The
+ * {@link ClassFactory} compiles the code of the {@link UnitSourceGenerator} objects. The source generators can be
+ * serialized.
+ */
 public interface SourceGenerator extends Serializable {
 
+	/**
+	 * Returns the source code built by this generator.
+	 *
+	 * @return the source code
+	 */
 	public String make();
 
+	/**
+	 * Returns the source code built by this generator, as {@link #make()} does.
+	 *
+	 * @param <F> not used
+	 * @return the source code
+	 */
 	public default <F> String _toString() {
 		return make();
 	}
 
+	/**
+	 * Serializes this generator into a file.
+	 *
+	 * @param absolutePath the absolute path of the file
+	 * @return the file written
+	 */
 	public default FileSystemItem serializeToPath(String absolutePath) {
 		return Objects.serializeToPath(this, absolutePath);
 	}
 
+	/**
+	 * Deserializes a generator from a file.
+	 *
+	 * @param <S> the type of the generator
+	 * @param absolutePath the absolute path of the file
+	 * @return the generator
+	 */
 	public static <S extends SourceGenerator> S deserializeFromPath(String absolutePath) {
 		return Objects.deserializeFromPath(absolutePath);
 	}
 
+	/**
+	 * Serializes this generator into an output stream.
+	 *
+	 * @param outputStream the output stream
+	 */
 	public default void serialize(OutputStream outputStream) {
 		Objects.serialize(this, outputStream);
 	}
 
+	/**
+	 * Deserializes a generator from an input stream.
+	 *
+	 * @param <S> the type of the generator
+	 * @param inputStream the input stream
+	 * @return the generator
+	 */
 	@SuppressWarnings("unchecked")
 	public static <S extends SourceGenerator> S deserialize(InputStream inputStream) {
 		return (S)Objects.deserialize(inputStream);

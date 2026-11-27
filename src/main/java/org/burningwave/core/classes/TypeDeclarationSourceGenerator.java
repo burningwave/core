@@ -36,6 +36,11 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.Optional;
 
+/**
+ * The generator of the declaration of a type, as it appears in the declaration of a class or of a variable, or as a
+ * return type: its name, with its generics, such as {@code Map<String, Integer>}, and its array or varargs markers. By
+ * default the simple name is used and the {@link UnitSourceGenerator} imports the type.
+ */
 public class TypeDeclarationSourceGenerator extends SourceGenerator.Abst {
 
 	private static final long serialVersionUID = -7814557670243517814L;
@@ -63,22 +68,54 @@ public class TypeDeclarationSourceGenerator extends SourceGenerator.Abst {
 
 	private TypeDeclarationSourceGenerator() {}
 
+	/**
+	 * Creates the declaration of a type.
+	 *
+	 * @param name the fully qualified name of the type, used for the import
+	 * @param simpleName the simple name of the type
+	 * @return the new generator
+	 */
 	public static TypeDeclarationSourceGenerator create(String name, String simpleName) {
 		return new TypeDeclarationSourceGenerator(name, simpleName);
 	}
 
+	/**
+	 * Creates the declaration of a type that is not imported, such as a class being generated.
+	 *
+	 * @param simpleName the simple name of the type
+	 * @return the new generator
+	 */
 	public static TypeDeclarationSourceGenerator create(String simpleName) {
 		return new TypeDeclarationSourceGenerator(null, simpleName);
 	}
 
+	/**
+	 * Creates the declaration of a class: it is imported if it is public and it is not primitive.
+	 *
+	 * @param cls the class
+	 * @return the new generator
+	 */
 	public static TypeDeclarationSourceGenerator create(java.lang.Class<?> cls) {
 		return new TypeDeclarationSourceGenerator(cls);
 	}
 
+	/**
+	 * Creates a declaration made only of generics, such as {@code <T>} before the return type of a generic method.
+	 *
+	 * @param generics the generics
+	 * @return the new generator
+	 */
 	public static TypeDeclarationSourceGenerator create(GenericSourceGenerator... generics) {
 		return new TypeDeclarationSourceGenerator().addGeneric(generics);
 	}
 
+	/**
+	 * Sets whether the type is followed by a list of arguments in parentheses, as in a constructor call or in an enum
+	 * constant.
+	 *
+	 * @param flag {@code true} to add the list of arguments
+	 * @return this generator
+	 */
 	public TypeDeclarationSourceGenerator setAsParameterizable(boolean flag) {
 		if (flag) {
 			if (parameters == null) {
@@ -90,6 +127,12 @@ public class TypeDeclarationSourceGenerator extends SourceGenerator.Abst {
 		return this;
 	}
 
+	/**
+	 * Sets whether the type is followed by the varargs marker, {@code ...}.
+	 *
+	 * @param flag {@code true} for a varargs parameter
+	 * @return this generator
+	 */
 	public TypeDeclarationSourceGenerator setAsVarArgs(boolean flag) {
 		this.isVarArgs = flag;
 		return this;
@@ -99,6 +142,12 @@ public class TypeDeclarationSourceGenerator extends SourceGenerator.Abst {
 		return parameters != null;
 	}
 
+	/**
+	 * Adds arguments to the list in parentheses that follows the type, which this method enables.
+	 *
+	 * @param parameters the source code of the arguments
+	 * @return this generator
+	 */
 	public TypeDeclarationSourceGenerator addParameter(String... parameters) {
 		if (this.parameters == null) {
 			setAsParameterizable(true);
@@ -107,6 +156,13 @@ public class TypeDeclarationSourceGenerator extends SourceGenerator.Abst {
 		return this;
 	}
 
+	/**
+	 * Adds arguments, made by source generators, to the list in parentheses that follows the type, which this method
+	 * enables.
+	 *
+	 * @param parameters the generators of the arguments
+	 * @return this generator
+	 */
 	public TypeDeclarationSourceGenerator addParameter(SourceGenerator ... parameters) {
 		if (this.parameters == null) {
 			setAsParameterizable(true);
@@ -117,11 +173,23 @@ public class TypeDeclarationSourceGenerator extends SourceGenerator.Abst {
 		return this;
 	}
 
+	/**
+	 * Sets the simple name of the type.
+	 *
+	 * @param simpleName the simple name
+	 * @return this generator
+	 */
 	public TypeDeclarationSourceGenerator setSimpleName(String simpleName) {
 		this.simpleName = simpleName;
 		return this;
 	}
 
+	/**
+	 * Sets whether the source code uses the fully qualified name of the type, which then is not imported.
+	 *
+	 * @param flag {@code true} to use the fully qualified name
+	 * @return this generator
+	 */
 	public TypeDeclarationSourceGenerator useFullyQualifiedName(boolean flag) {
 		this.useFullyQualifiedName = flag;
 		return this;
@@ -135,6 +203,12 @@ public class TypeDeclarationSourceGenerator extends SourceGenerator.Abst {
 		return simpleName;
 	}
 
+	/**
+	 * Adds generics to the type, such as {@code <T extends Number>}.
+	 *
+	 * @param generics the generics
+	 * @return this generator
+	 */
 	public TypeDeclarationSourceGenerator addGeneric(GenericSourceGenerator... generics) {
 		Optional.ofNullable(this.generics).orElseGet(() -> this.generics = new ArrayList<>());
 		this.generics.addAll(Arrays.asList(generics));
@@ -176,6 +250,11 @@ public class TypeDeclarationSourceGenerator extends SourceGenerator.Abst {
 			(this.simpleName != null && this.simpleName.contains("["));
 	}
 
+	/**
+	 * Returns the source code of the declaration of the type.
+	 *
+	 * @return the source code
+	 */
 	@Override
 	public String make() {
 		boolean usingFullyQualifiedName = useFullyQualifiedName && this.name != null;

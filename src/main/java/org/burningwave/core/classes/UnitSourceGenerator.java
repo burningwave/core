@@ -48,6 +48,11 @@ import java.util.UUID;
 
 import org.burningwave.core.io.FileSystemItem;
 
+/**
+ * The generator of a compilation unit: the package declaration, the imports and the classes. The public types used by
+ * the classes are imported automatically, unless their type declaration uses the fully qualified name. See
+ * {@link ClassFactory} for an example.
+ */
 public class UnitSourceGenerator extends SourceGenerator.Abst {
 
 	private static final long serialVersionUID = -954913599817628229L;
@@ -60,10 +65,22 @@ public class UnitSourceGenerator extends SourceGenerator.Abst {
 		this.packageName = packageName;
 	}
 
+	/**
+	 * Creates the generator of a compilation unit of a package.
+	 *
+	 * @param packageName the name of the package
+	 * @return the new generator
+	 */
 	public static UnitSourceGenerator create(String packageName) {
 		return new UnitSourceGenerator(packageName);
 	}
 
+	/**
+	 * Adds imports.
+	 *
+	 * @param imports the names of the imported types or packages, such as {@code java.util.*}
+	 * @return this generator
+	 */
 	public UnitSourceGenerator addImport(String... imports) {
 		Optional.ofNullable(this.imports).orElseGet(() -> this.imports = new ArrayList<>());
 		for (String imprt : imports) {
@@ -72,6 +89,13 @@ public class UnitSourceGenerator extends SourceGenerator.Abst {
 		return this;
 	}
 
+	/**
+	 * Adds static imports of members of a class.
+	 *
+	 * @param cls the class
+	 * @param innerElements the names of the members, or {@code *}
+	 * @return this generator
+	 */
 	public UnitSourceGenerator addStaticImport(java.lang.Class<?> cls, String... innerElements) {
 		for (String innerElement : innerElements) {
 			addStaticImport(normalize(cls.getName()) + "." + innerElement);
@@ -79,6 +103,12 @@ public class UnitSourceGenerator extends SourceGenerator.Abst {
 		return this;
 	}
 
+	/**
+	 * Adds static imports.
+	 *
+	 * @param imports the fully qualified names of the imported members
+	 * @return this generator
+	 */
 	public UnitSourceGenerator addStaticImport(String... imports) {
 		Optional.ofNullable(this.imports).orElseGet(() -> this.imports = new ArrayList<>());
 		for (String imprt : imports) {
@@ -87,6 +117,12 @@ public class UnitSourceGenerator extends SourceGenerator.Abst {
 		return this;
 	}
 
+	/**
+	 * Adds imports of classes: the classes that are not public are not imported and a warning is logged.
+	 *
+	 * @param classes the classes
+	 * @return this generator
+	 */
 	public UnitSourceGenerator addImport(java.lang.Class<?>... classes) {
 		for (java.lang.Class<?> cls : classes) {
 			if (Modifier.isPublic(cls.getModifiers())) {
@@ -98,6 +134,12 @@ public class UnitSourceGenerator extends SourceGenerator.Abst {
 		return this;
 	}
 
+	/**
+	 * Adds classes to the compilation unit.
+	 *
+	 * @param clazzes the generators of the classes
+	 * @return this generator
+	 */
 	public UnitSourceGenerator addClass(ClassSourceGenerator... clazzes) {
 		Optional.ofNullable(this.classes).orElseGet(() -> this.classes = new ArrayList<>());
 		for (ClassSourceGenerator cls : clazzes) {
@@ -175,6 +217,11 @@ public class UnitSourceGenerator extends SourceGenerator.Abst {
 		return imprt;
 	}
 
+	/**
+	 * Returns the source code of the compilation unit, with the imports sorted.
+	 *
+	 * @return the source code
+	 */
 	@Override
 	public String make() {
 		return getOrEmpty(
@@ -182,10 +229,25 @@ public class UnitSourceGenerator extends SourceGenerator.Abst {
 		);
 	}
 
+	/**
+	 * Writes the source code into a file under a folder, in the folder of the package, replacing the existing file: see
+	 * {@link #storeToClassPath(String, boolean)}.
+	 *
+	 * @param classPathFolder the absolute path of the base folder
+	 * @return the file written
+	 */
 	public FileSystemItem storeToClassPath(String classPathFolder) {
 		return storeToClassPath(classPathFolder, true);
 	}
 
+	/**
+	 * Writes the source code into a file under a folder, in the folder of the package. The file takes the name of the
+	 * public class, or of the first class, with the {@code .java} extension.
+	 *
+	 * @param classPathFolder the absolute path of the base folder
+	 * @param overwriteExisting if {@code false}, an existing file is not replaced
+	 * @return the file written, or {@code null} if the file exists and it has not been replaced
+	 */
 	public FileSystemItem storeToClassPath(String classPathFolder, boolean overwriteExisting) {
 		classPathFolder = Paths.clean(classPathFolder);
 		String unitRelativePath = packageName != null? packageName.replace(".", "/") : "";

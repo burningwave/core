@@ -36,6 +36,18 @@ import java.util.Iterator;
 import java.util.Map;
 import java.util.Optional;
 
+/**
+ * The generator of a class, of an interface, of an enum or of an annotation type, with its modifiers, its supertypes,
+ * its members and its inner classes. For example:
+ * <pre>{@code
+ * ClassSourceGenerator.create(
+ *     TypeDeclarationSourceGenerator.create("Greeter")
+ * ).addModifier(Modifier.PUBLIC).addConcretizedType(Supplier.class).addMethod(
+ *     FunctionSourceGenerator.create("get").setReturnType(Object.class)
+ *     .addModifier(Modifier.PUBLIC).addBodyCodeLine("return \"Hello\";")
+ * );
+ * }</pre>
+ */
 public class ClassSourceGenerator extends SourceGenerator.Abst {
 
 	private static final long serialVersionUID = -4865516517027747031L;
@@ -66,22 +78,53 @@ public class ClassSourceGenerator extends SourceGenerator.Abst {
 		return typeDeclaration;
 	}
 
+	/**
+	 * Creates the generator of a class.
+	 *
+	 * @param type the declaration of the type of the class, with its generics
+	 * @return the new generator
+	 */
 	public static ClassSourceGenerator create(TypeDeclarationSourceGenerator type) {
 		return new ClassSourceGenerator("class", type);
 	}
 
+	/**
+	 * Creates the generator of an interface.
+	 *
+	 * @param type the declaration of the type of the interface, with its generics
+	 * @return the new generator
+	 */
 	public static ClassSourceGenerator createInterface(TypeDeclarationSourceGenerator type) {
 		return new ClassSourceGenerator("interface", type);
 	}
 
+	/**
+	 * Creates the generator of an annotation type.
+	 *
+	 * @param type the declaration of the type of the annotation
+	 * @return the new generator
+	 */
 	public static ClassSourceGenerator createAnnotation(TypeDeclarationSourceGenerator type) {
 		return new ClassSourceGenerator("@interface", type);
 	}
 
+	/**
+	 * Creates the generator of an enum.
+	 *
+	 * @param type the declaration of the type of the enum
+	 * @return the new generator
+	 */
 	public static ClassSourceGenerator createEnum(TypeDeclarationSourceGenerator type) {
 		return new ClassSourceGenerator("enum", type);
 	}
 
+	/**
+	 * Adds modifiers to the class, combined with the previous ones.
+	 *
+	 * @param modifier the modifiers, as the constants of {@link java.lang.reflect.Modifier}, such as
+	 * {@code Modifier.PUBLIC}
+	 * @return this generator
+	 */
 	public ClassSourceGenerator addModifier(Integer modifier) {
 		if (this.modifier == null) {
 			this.modifier = modifier;
@@ -99,10 +142,22 @@ public class ClassSourceGenerator extends SourceGenerator.Abst {
 		return typeDeclaration.getSimpleName();
 	}
 
+	/**
+	 * Makes the class extend another class, or the interface extend another interface.
+	 *
+	 * @param extendedClass the extended class
+	 * @return this generator
+	 */
 	public ClassSourceGenerator expands(Class<?> extendedClass) {
 		return expands(TypeDeclarationSourceGenerator.create(extendedClass));
 	}
 
+	/**
+	 * Makes the class extend another class, or the interface extend another interface.
+	 *
+	 * @param expandedType the declaration of the extended type
+	 * @return this generator
+	 */
 	public ClassSourceGenerator expands(TypeDeclarationSourceGenerator expandedType) {
 		if (classType.equals("interface")) {
 			this.concretize = "extends";
@@ -114,6 +169,12 @@ public class ClassSourceGenerator extends SourceGenerator.Abst {
 		}
 	}
 
+	/**
+	 * Makes the class implement interfaces, or the interface extend them: the types already added are skipped.
+	 *
+	 * @param concretizedTypes the interfaces
+	 * @return this generator
+	 */
 	public ClassSourceGenerator addConcretizedType(Class<?>... concretizedTypes) {
 		if (classType.equals("interface")) {
 			concretize = "extends";
@@ -129,6 +190,12 @@ public class ClassSourceGenerator extends SourceGenerator.Abst {
 		return this;
 	}
 
+	/**
+	 * Makes the class implement interfaces, or the interface extend them: the types already added are skipped.
+	 *
+	 * @param concretizedTypes the declarations of the interfaces
+	 * @return this generator
+	 */
 	public ClassSourceGenerator addConcretizedType(TypeDeclarationSourceGenerator... concretizedTypes) {
 		if (classType.equals("interface")) {
 			concretize = "extends";
@@ -155,16 +222,34 @@ public class ClassSourceGenerator extends SourceGenerator.Abst {
 		return isAlreadyAdded;
 	}
 
+	/**
+	 * Sets the static initializer of the class.
+	 *
+	 * @param initializer the body of the static initializer
+	 * @return this generator
+	 */
 	public ClassSourceGenerator setStaticInitializer(BodySourceGenerator initializer) {
 		this.staticInitializer = initializer.setDelimiters("static {\n", "\n}").setElementPrefix("\t");
 		return this;
 	}
 
+	/**
+	 * Sets the instance initializer of the class.
+	 *
+	 * @param initializer the body of the instance initializer
+	 * @return this generator
+	 */
 	public ClassSourceGenerator setInitializer(BodySourceGenerator initializer) {
 		this.initializer = initializer.setDelimiters("{\n", "\n}").setElementPrefix("\t");
 		return this;
 	}
 
+	/**
+	 * Adds lines of code before the declaration of the class, such as comments.
+	 *
+	 * @param codes the lines of code
+	 * @return this generator
+	 */
 	public ClassSourceGenerator addOuterCodeLine(String... codes) {
 		Optional.ofNullable(this.outerCode).orElseGet(() -> this.outerCode = new ArrayList<>());
 		for (String code : codes) {
@@ -177,6 +262,12 @@ public class ClassSourceGenerator extends SourceGenerator.Abst {
 		return this;
 	}
 
+	/**
+	 * Adds annotations to the class.
+	 *
+	 * @param annotations the annotations
+	 * @return this generator
+	 */
 	public ClassSourceGenerator addAnnotation(AnnotationSourceGenerator... annotations) {
 		Optional.ofNullable(this.annotations).orElseGet(() -> this.annotations = new ArrayList<>());
 		for (AnnotationSourceGenerator annotation : annotations) {
@@ -185,6 +276,12 @@ public class ClassSourceGenerator extends SourceGenerator.Abst {
 		return this;
 	}
 
+	/**
+	 * Adds fields to the class.
+	 *
+	 * @param fields the generators of the fields
+	 * @return this generator
+	 */
 	public ClassSourceGenerator addField(VariableSourceGenerator... fields) {
 		Optional.ofNullable(this.fields).orElseGet(() -> this.fields = new ArrayList<>());
 		for (VariableSourceGenerator field : fields) {
@@ -194,6 +291,13 @@ public class ClassSourceGenerator extends SourceGenerator.Abst {
 		return this;
 	}
 
+	/**
+	 * Adds constants to the enum: their values, set through {@link VariableSourceGenerator#setValue(String)}, become
+	 * the arguments of the constants.
+	 *
+	 * @param enumConstants the generators of the constants
+	 * @return this generator
+	 */
 	public ClassSourceGenerator addEnumConstant(VariableSourceGenerator... enumConstants) {
 		Optional.ofNullable(this.enumConstants).orElseGet(() -> this.enumConstants = new ArrayList<>());
 		for (VariableSourceGenerator enumConstant : enumConstants) {
@@ -208,6 +312,12 @@ public class ClassSourceGenerator extends SourceGenerator.Abst {
 		return this;
 	}
 
+	/**
+	 * Adds constructors to the class: their name becomes the simple name of the class and they have no return type.
+	 *
+	 * @param constructors the generators of the constructors
+	 * @return this generator
+	 */
 	public ClassSourceGenerator addConstructor(FunctionSourceGenerator... constructors) {
 		Optional.ofNullable(this.constructors).orElseGet(() -> this.constructors = new ArrayList<>());
 		for (FunctionSourceGenerator constructor : constructors) {
@@ -218,6 +328,12 @@ public class ClassSourceGenerator extends SourceGenerator.Abst {
 		return this;
 	}
 
+	/**
+	 * Adds methods to the class.
+	 *
+	 * @param methods the generators of the methods
+	 * @return this generator
+	 */
 	public ClassSourceGenerator addMethod(FunctionSourceGenerator... methods) {
 		Optional.ofNullable(this.methods).orElseGet(() -> this.methods = new ArrayList<>());
 		for (FunctionSourceGenerator method : methods) {
@@ -226,6 +342,12 @@ public class ClassSourceGenerator extends SourceGenerator.Abst {
 		return this;
 	}
 
+	/**
+	 * Adds inner classes to the class.
+	 *
+	 * @param classes the generators of the inner classes
+	 * @return this generator
+	 */
 	public ClassSourceGenerator addInnerClass(ClassSourceGenerator... classes) {
 		Optional.ofNullable(this.innerClasses).orElseGet(() -> this.innerClasses = new ArrayList<>());
 		for (ClassSourceGenerator cls : classes) {
@@ -287,6 +409,11 @@ public class ClassSourceGenerator extends SourceGenerator.Abst {
 		return classes;
 	}
 
+	/**
+	 * Returns the source code of the class.
+	 *
+	 * @return the source code
+	 */
 	@Override
 	public String make() {
 		String annotations = getAnnotations();
