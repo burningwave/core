@@ -39,6 +39,13 @@ import java.util.function.Predicate;
 import org.burningwave.core.Criteria;
 import org.burningwave.core.function.TriPredicate;
 
+/**
+ * A criteria that selects the methods of a class:
+ * <pre>{@code
+ * MethodCriteria criteria = MethodCriteria.forEntireClassHierarchy().name("execute"::equals).and().parameterTypesAreAssignableFrom(String.class);
+ * Collection<Method> methods = Methods.findAllAndMakeThemAccessible(criteria, MyClass.class);
+ * }</pre>
+ */
 @SuppressWarnings("resource")
 public class MethodCriteria extends ExecutableMemberCriteria<
 	Method, MethodCriteria, Criteria.TestContext<Method, MethodCriteria>
@@ -47,6 +54,11 @@ public class MethodCriteria extends ExecutableMemberCriteria<
 		super();
 	}
 
+	/**
+	 * Creates a criteria that does not scan the superclasses of the class where the search starts.
+	 *
+	 * @return the new criteria
+	 */
 	public static MethodCriteria withoutConsideringParentClasses() {
 		return byScanUpTo((lastClassInHierarchy, currentScannedClass) -> {
             return lastClassInHierarchy.equals(currentScannedClass);
@@ -58,22 +70,54 @@ public class MethodCriteria extends ExecutableMemberCriteria<
 		return  Classes::getDeclaredMethods;
 	}
 
+	/**
+	 * Creates a criteria that scans the whole hierarchy of the class where the search starts, up to {@link Object}.
+	 *
+	 * @return the new criteria
+	 */
 	public static MethodCriteria forEntireClassHierarchy() {
 		return new MethodCriteria();
 	}
 
+	/**
+	 * Creates a criteria that stops scanning the hierarchy after the first class that matches a predicate, which also
+	 * receives the classes passed to {@link #useClasses(Class...)}.
+	 *
+	 * @param predicate the predicate, which receives a map from each class passed to {@link #useClasses(Class...)} to
+	 * the same class loaded by the class loader of the search, the class where the search started and the class being
+	 * scanned
+	 * @return the new criteria
+	 */
 	public static MethodCriteria byScanUpTo(TriPredicate<Map<Class<?>, Class<?>>, Class<?>, Class<?>> predicate) {
 		return new MethodCriteria().scanUpTo(predicate);
 	}
 
+	/**
+	 * Creates a criteria that stops scanning the hierarchy after the first class that matches a predicate.
+	 *
+	 * @param predicate the predicate, which receives the class where the search started and the class being scanned
+	 * @return the new criteria
+	 */
 	public static MethodCriteria byScanUpTo(BiPredicate<Class<?>, Class<?>> predicate) {
 		return new MethodCriteria().scanUpTo(predicate);
 	}
 
+	/**
+	 * Creates a criteria that stops scanning the hierarchy after the first class that matches a predicate.
+	 *
+	 * @param predicate the predicate, which receives the class being scanned
+	 * @return the new criteria
+	 */
 	public static MethodCriteria byScanUpTo(Predicate<Class<?>> predicate) {
 		return new MethodCriteria().scanUpTo(predicate);
 	}
 
+	/**
+	 * Adds a condition on the return type of the method.
+	 *
+	 * @param predicate the predicate, which receives the return type of the method
+	 * @return this criteria
+	 */
 	public MethodCriteria returnType(final Predicate<Class<?>> predicate) {
 		this.predicate = concat(
 			this.predicate,

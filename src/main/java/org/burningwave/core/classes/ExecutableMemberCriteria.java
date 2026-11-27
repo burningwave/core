@@ -42,6 +42,13 @@ import org.burningwave.core.Criteria;
 import org.burningwave.core.classes.Members.Handler;
 import org.burningwave.core.function.TriPredicate;
 
+/**
+ * The base class of the criteria that select methods and constructors, which adds conditions on their parameters.
+ *
+ * @param <E> the type of the methods or constructors
+ * @param <C> the type of the criteria
+ * @param <T> the type of the test context
+ */
 @SuppressWarnings("unchecked")
 public abstract class ExecutableMemberCriteria<
 	E extends Executable,
@@ -49,6 +56,12 @@ public abstract class ExecutableMemberCriteria<
 	T extends Criteria.TestContext<E, C>
 > extends MemberCriteria<E, C, T> {
 
+	/**
+	 * Adds a condition on the types of the parameters.
+	 *
+	 * @param predicate the predicate, which receives the types of the parameters
+	 * @return this criteria
+	 */
 	public C parameterTypes(final Predicate<Class<?>[]> predicate) {
 		this.predicate = concat(
 			this.predicate,
@@ -58,6 +71,14 @@ public abstract class ExecutableMemberCriteria<
 	}
 
 
+	/**
+	 * Adds a condition that is true if the parameters accept arguments of the given types, that is if each parameter
+	 * type is the given type or a supertype of it; a {@code null} type matches any parameter. Without types, the
+	 * condition selects the members without parameters.
+	 *
+	 * @param argumentsClasses the types of the arguments
+	 * @return this criteria
+	 */
 	public C parameterTypesAreAssignableFrom(Class<?>... argumentsClasses) {
 		return parameterTypesMatch(
 			(argClasses, paramTypes, innerIdx) ->
@@ -66,6 +87,13 @@ public abstract class ExecutableMemberCriteria<
 		);
 	}
 
+	/**
+	 * Adds a condition that is true if the types of the parameters are the given types, primitive types and their
+	 * wrappers being equal; a {@code null} type matches any parameter.
+	 *
+	 * @param argumentsClasses the types of the parameters
+	 * @return this criteria
+	 */
 	public C parameterTypesExactlyMatch(Class<?>... argumentsClasses) {
 		return parameterTypesMatch(
 			(argClasses, paramTypes, innerIdx) ->
@@ -74,10 +102,25 @@ public abstract class ExecutableMemberCriteria<
 		);
 	}
 
+	/**
+	 * Adds a condition that is true if the parameters accept the given arguments, as
+	 * {@link #parameterTypesAreAssignableFrom(Class...)} does with the types of the arguments.
+	 *
+	 * @param arguments the arguments
+	 * @return this criteria
+	 */
 	public C parameterTypesAreAssignableFromTypesOf(Object... arguments) {
 		return parameterTypesAreAssignableFrom(Classes.retrieveFrom(arguments));
 	}
 
+	/**
+	 * Adds a condition on the types of the given arguments: despite its name, it currently behaves as
+	 * {@link #parameterTypesAreAssignableFromTypesOf(Object...)}, so the parameter types can also be supertypes of the
+	 * types of the arguments.
+	 *
+	 * @param arguments the arguments
+	 * @return this criteria
+	 */
 	public C parameterTypesExactlyMatchTypesOf(Object... arguments) {
 		return parameterTypesAreAssignableFrom(Classes.retrieveFrom(arguments));
 	}
@@ -126,6 +169,12 @@ public abstract class ExecutableMemberCriteria<
 		return (C)this;
 	}
 
+	/**
+	 * Adds a condition that is true if at least one of the parameter types matches a predicate.
+	 *
+	 * @param predicate the predicate, which receives the types of the parameters and the index of the type to test
+	 * @return this criteria
+	 */
 	public C parameterType(final BiPredicate<Class<?>[], Integer> predicate) {
 		this.predicate = concat(
 			this.predicate,
@@ -138,6 +187,15 @@ public abstract class ExecutableMemberCriteria<
 	}
 
 
+	/**
+	 * Adds a condition that is true if at least one of the parameter types matches a predicate that also receives the
+	 * classes passed to {@link #useClasses(Class...)}.
+	 *
+	 * @param predicate the predicate, which receives a map from each class passed to {@link #useClasses(Class...)} to
+	 * the same class loaded by the class loader of the search, the types of the parameters and the index of the type to
+	 * test
+	 * @return this criteria
+	 */
 	public C parameterType(final TriPredicate<Map<Class<?>, Class<?>>, Class<?>[], Integer> predicate) {
 		this.predicate = concat(
 			this.predicate,
@@ -150,6 +208,12 @@ public abstract class ExecutableMemberCriteria<
 	}
 
 
+	/**
+	 * Adds a condition that is true if at least one of the parameters matches a predicate.
+	 *
+	 * @param predicate the predicate, which receives the parameters and the index of the parameter to test
+	 * @return this criteria
+	 */
 	public C parameter(final BiPredicate<Parameter[], Integer> predicate) {
 		this.predicate = concat(
 			this.predicate,
@@ -161,6 +225,14 @@ public abstract class ExecutableMemberCriteria<
 		return (C)this;
 	}
 
+	/**
+	 * Adds a condition that is true if at least one of the parameters matches a predicate that also receives the
+	 * classes passed to {@link #useClasses(Class...)}.
+	 *
+	 * @param predicate the predicate, which receives a map from each class passed to {@link #useClasses(Class...)} to
+	 * the same class loaded by the class loader of the search, the parameters and the index of the parameter to test
+	 * @return this criteria
+	 */
 	public C parameter(final TriPredicate<Map<Class<?>, Class<?>>, Parameter[], Integer> predicate) {
 		this.predicate = concat(
 			this.predicate,

@@ -50,9 +50,30 @@ import java.util.stream.Collectors;
 import org.burningwave.core.function.Executor;
 import org.burningwave.core.function.ThrowingFunction;
 
+/**
+ * Finds and invokes methods, also when they are not accessible. The methods that receive a method name search it in the
+ * class of the target object, then in its interfaces and superclasses, among the methods whose parameters accept the
+ * types of the arguments, preferring an exact match; the found methods are cached. The arguments of a varargs method
+ * can be passed one by one.
+ * <p>
+ * The methods without {@code Direct} in their name use the reflection API, falling back to the JVM driver if the
+ * reflective invocation fails; the {@code Direct} methods use method handles found through a lookup with full access to
+ * the class:
+ * <pre>{@code
+ * String result = Methods.invoke(object, "privateMethod", "argument");
+ * Integer sum = Methods.invokeStaticDirect(Calculator.class, "sum", 1, 2);
+ * }</pre>
+ * The component is supplied by {@link org.burningwave.core.assembler.StaticComponentContainer#Methods}.
+ */
 @SuppressWarnings("unchecked")
 public class Methods extends Members.Handler.OfExecutable<Method, MethodCriteria> {
 
+	/**
+	 * Creates the component. Usually it is not called directly: the component is supplied by
+	 * {@link org.burningwave.core.assembler.StaticComponentContainer#Methods}.
+	 *
+	 * @return the new component
+	 */
 	public static Methods create() {
 		return new Methods();
 	}
@@ -69,6 +90,16 @@ public class Methods extends Members.Handler.OfExecutable<Method, MethodCriteria
 		return methodName;
 	}
 
+	/**
+	 * Returns the only method with a given name whose parameters accept the given types, in a class and in its
+	 * hierarchy, made accessible: among more methods, the one whose parameter types exactly match. If more than one
+	 * method matches, this method throws an {@link IllegalArgumentException}.
+	 *
+	 * @param targetClass the class
+	 * @param memberName the name of the method
+	 * @param inputParameterTypesOrSubTypes the types of the arguments
+	 * @return the method, or {@code null} if no method matches
+	 */
 	public Method findOneAndMakeItAccessible(Class<?> targetClass, String memberName, Class<?>... inputParameterTypesOrSubTypes) {
 		Collection<Method> members = findAllByExactNameAndMakeThemAccessible(targetClass, memberName, inputParameterTypesOrSubTypes);
 		if (members.size() == 1) {
@@ -92,6 +123,15 @@ public class Methods extends Members.Handler.OfExecutable<Method, MethodCriteria
 		return null;
 	}
 
+	/**
+	 * Returns the first method with a given name whose parameters accept the given types, in a class and in its
+	 * hierarchy, made accessible: among more methods, the first one whose parameter types exactly match, if any.
+	 *
+	 * @param targetClass the class
+	 * @param memberName the name of the method
+	 * @param inputParameterTypesOrSubTypes the types of the arguments
+	 * @return the method, or {@code null} if no method matches
+	 */
 	public Method findFirstAndMakeItAccessible(Class<?> targetClass, String memberName, Class<?>... inputParameterTypesOrSubTypes) {
 		Collection<Method> members = findAllByExactNameAndMakeThemAccessible(targetClass, memberName, inputParameterTypesOrSubTypes);
 		if (members.size() == 1) {
@@ -106,6 +146,15 @@ public class Methods extends Members.Handler.OfExecutable<Method, MethodCriteria
 		return null;
 	}
 
+	/**
+	 * Returns all the methods with a given name whose parameters accept the given types, in a class and in its
+	 * hierarchy, made accessible. Without types, the methods with a single varargs parameter are returned too.
+	 *
+	 * @param targetClass the class
+	 * @param methodName the name of the methods
+	 * @param inputParameterTypesOrSubTypes the types of the arguments
+	 * @return the methods found
+	 */
 	public Collection<Method> findAllByExactNameAndMakeThemAccessible(
 		Class<?> targetClass,
 		String methodName,
@@ -114,6 +163,15 @@ public class Methods extends Members.Handler.OfExecutable<Method, MethodCriteria
 		return findAllByNamePredicateAndMakeThemAccessible(targetClass, "equals " + methodName, methodName::equals, inputParameterTypesOrSubTypes);
 	}
 
+	/**
+	 * Returns all the methods whose name matches a regular expression and whose parameters accept the given types, in a
+	 * class and in its hierarchy, made accessible.
+	 *
+	 * @param targetClass the class
+	 * @param regEx the regular expression that the names must match
+	 * @param inputParameterTypesOrSubTypes the types of the arguments
+	 * @return the methods found
+	 */
 	public Collection<Method> findAllByMatchedNameAndMakeThemAccessible(
 		Class<?> targetClass,
 		String regEx,
@@ -152,6 +210,12 @@ public class Methods extends Members.Handler.OfExecutable<Method, MethodCriteria
 		});
 	}
 
+	/**
+	 * Returns all the methods of a class and of its hierarchy, made accessible.
+	 *
+	 * @param targetClass the class
+	 * @return the methods found
+	 */
 	public Collection<Method> findAllAndMakeThemAccessible(
 		Class<?> targetClass
 	) {
@@ -167,6 +231,16 @@ public class Methods extends Members.Handler.OfExecutable<Method, MethodCriteria
 		return members;
 	}
 
+	/**
+	 * Invokes a static method, found by name and by the types of the arguments, through the reflection API. If the
+	 * method does not exist, this method throws a {@link NoSuchMethodException}.
+	 *
+	 * @param <T> the type of the result
+	 * @param targetClass the class
+	 * @param methodName the name of the method
+	 * @param arguments the arguments
+	 * @return the result of the method
+	 */
 	public 	<T> T invokeStatic(Class<?> targetClass, String methodName, Object... arguments) {
 		return invoke(
 			targetClass, null, methodName, method ->
@@ -183,6 +257,16 @@ public class Methods extends Members.Handler.OfExecutable<Method, MethodCriteria
 		);
 	}
 
+	/**
+	 * Invokes a method of an object, found by name and by the types of the arguments, through the reflection API. If
+	 * the method does not exist, this method throws a {@link NoSuchMethodException}.
+	 *
+	 * @param <T> the type of the result
+	 * @param target the object
+	 * @param methodName the name of the method
+	 * @param arguments the arguments
+	 * @return the result of the method
+	 */
 	public <T> T invoke(Object target, String methodName, Object... arguments) {
 		return invoke(
 			Classes.retrieveFrom(target),
@@ -199,6 +283,15 @@ public class Methods extends Members.Handler.OfExecutable<Method, MethodCriteria
 		);
 	}
 
+	/**
+	 * Invokes a method through the reflection API, or through the JVM driver if the reflective invocation fails.
+	 *
+	 * @param <T> the type of the result
+	 * @param target the object, or {@code null} for a static method
+	 * @param method the method
+	 * @param params the arguments
+	 * @return the result of the method
+	 */
 	public <T> T invoke(Object target, Method method, Object... params) {
 		if (params == null) {
 			params = new Object[] {null};
@@ -226,10 +319,30 @@ public class Methods extends Members.Handler.OfExecutable<Method, MethodCriteria
 		});
 	}
 
+	/**
+	 * Invokes a static method, found by name and by the types of the arguments, through a method handle. If the method
+	 * does not exist, this method throws a {@link NoSuchMethodException}.
+	 *
+	 * @param <T> the type of the result
+	 * @param targetClass the class
+	 * @param methodName the name of the method
+	 * @param arguments the arguments
+	 * @return the result of the method
+	 */
 	public 	<T> T invokeStaticDirect(Class<?> targetClass, String methodName, Object... arguments) {
 		return (T) invokeDirect(targetClass, null, methodName, ArrayList::new, arguments);
 	}
 
+	/**
+	 * Invokes a method of an object, found by name and by the types of the arguments, through a method handle. If the
+	 * method does not exist, this method throws a {@link NoSuchMethodException}.
+	 *
+	 * @param <T> the type of the result
+	 * @param target the object
+	 * @param methodName the name of the method
+	 * @param arguments the arguments
+	 * @return the result of the method
+	 */
 	public <T> T invokeDirect(Object target, String methodName, Object... arguments) {
 		return (T) invokeDirect(
 			Classes.retrieveFrom(target),
@@ -253,6 +366,15 @@ public class Methods extends Members.Handler.OfExecutable<Method, MethodCriteria
 		);
 	}
 
+	/**
+	 * Returns the method handle of a method, found by name and by the types of the arguments, through a lookup with
+	 * full access to the class. If the method does not exist, this method throws a {@link NoSuchMethodException}.
+	 *
+	 * @param targetClass the class
+	 * @param methodName the name of the method
+	 * @param inputParameterTypesOrSubTypes the types of the arguments
+	 * @return the method handle
+	 */
 	public MethodHandle findDirectHandle(Class<?> targetClass, String methodName, Class<?>... inputParameterTypesOrSubTypes) {
 		return findDirectHandleBox(targetClass, methodName, inputParameterTypesOrSubTypes).getHandler();
 	}
@@ -301,10 +423,18 @@ public class Methods extends Members.Handler.OfExecutable<Method, MethodCriteria
 		return method.getName();
 	}
 
+	/**
+	 * The exception thrown when a method cannot be found.
+	 */
 	public static class NoSuchMethodException extends RuntimeException {
 
 		private static final long serialVersionUID = -2912826056405333039L;
 
+		/**
+		 * Creates the exception.
+		 *
+		 * @param message the message
+		 */
 		public NoSuchMethodException(String message) {
 			super(message);
 		}

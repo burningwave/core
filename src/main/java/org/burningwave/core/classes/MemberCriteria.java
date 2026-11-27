@@ -41,6 +41,16 @@ import org.burningwave.core.Criteria;
 import org.burningwave.core.function.TriPredicate;
 
 
+/**
+ * The base class of the criteria that select the members of a class, such as {@link FieldCriteria} and
+ * {@link MethodCriteria}. Besides the conditions on the members, it sets how far the search goes up the class
+ * hierarchy, which classes it skips and a condition on the whole result. By default the search scans the whole
+ * hierarchy, up to {@link Object}.
+ *
+ * @param <M> the type of the members
+ * @param <C> the type of the criteria
+ * @param <T> the type of the test context
+ */
 @SuppressWarnings("unchecked")
 public abstract class MemberCriteria<M extends Member, C extends MemberCriteria<M, C, T>, T extends Criteria.TestContext<M, C>> extends CriteriaWithClassElementsSupplyingSupport<M, C, T> {
 	private static Member[] EMPTY_MEMBERS_ARRAY = new Member[]{};
@@ -72,6 +82,15 @@ public abstract class MemberCriteria<M extends Member, C extends MemberCriteria<
 		return (C)this;
 	}
 
+	/**
+	 * Makes the search skip the members of the classes that match a predicate, which also receives the classes passed
+	 * to {@link #useClasses(Class...)}. More calls skip the classes that match any of the predicates.
+	 *
+	 * @param predicate the predicate, which receives a map from each class passed to {@link #useClasses(Class...)} to
+	 * the same class loaded by the class loader of the search, the class where the search started and the class being
+	 * scanned
+	 * @return this criteria
+	 */
 	public C skip(TriPredicate<Map<Class<?>, Class<?>>, Class<?>, Class<?>> predicate) {
 		if (skipClassPredicate != null) {
 			skipClassPredicate = skipClassPredicate.or((criteria, initialClassFrom, currentClass) ->
@@ -83,6 +102,13 @@ public abstract class MemberCriteria<M extends Member, C extends MemberCriteria<
 		return (C)this;
 	}
 
+	/**
+	 * Makes the search skip the members of the classes that match a predicate. More calls skip the classes that match
+	 * any of the predicates.
+	 *
+	 * @param predicate the predicate, which receives the class where the search started and the class being scanned
+	 * @return this criteria
+	 */
 	public C skip(BiPredicate<Class<?>, Class<?>> predicate) {
 		if (skipClassPredicate != null) {
 			skipClassPredicate = skipClassPredicate.or((criteria, initialClassFrom, currentClass) ->
@@ -95,6 +121,12 @@ public abstract class MemberCriteria<M extends Member, C extends MemberCriteria<
 		return (C)this;
 	}
 
+	/**
+	 * Sets a condition on all the members found: if they do not pass it, the search returns no member.
+	 *
+	 * @param resultPredicate the condition on the members found
+	 * @return this criteria
+	 */
 	public C result(Predicate<Collection<M>> resultPredicate) {
 		this.resultPredicate = resultPredicate;
 		return (C)this;
@@ -130,6 +162,12 @@ public abstract class MemberCriteria<M extends Member, C extends MemberCriteria<
 		return newCriteria;
 	}
 
+	/**
+	 * Adds a condition on the name of the member.
+	 *
+	 * @param predicate the predicate, which receives the name of the member
+	 * @return this criteria
+	 */
 	public C name(final Predicate<String> predicate) {
 		this.predicate = concat(
 			this.predicate,

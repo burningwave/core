@@ -44,13 +44,38 @@ import java.util.stream.Collectors;
 import org.burningwave.core.function.Executor;
 
 
+/**
+ * Finds constructors and creates instances through them, also when they are not accessible. The constructor is chosen
+ * among the ones of the class whose parameters accept the types of the arguments, preferring an exact match; the found
+ * constructors are cached. The arguments of a varargs constructor can be passed one by one:
+ * <pre>{@code
+ * MyService service = Constructors.newInstanceOf(MyService.class, "configuration");
+ * }</pre>
+ * The component is supplied by {@link org.burningwave.core.assembler.StaticComponentContainer#Constructors}.
+ */
 @SuppressWarnings("unchecked")
 public class Constructors extends Members.Handler.OfExecutable<Constructor<?>, ConstructorCriteria>  {
 
+	/**
+	 * Creates the component. Usually it is not called directly: the component is supplied by
+	 * {@link org.burningwave.core.assembler.StaticComponentContainer#Constructors}.
+	 *
+	 * @return the new component
+	 */
 	public static Constructors create() {
 		return new Constructors();
 	}
 
+	/**
+	 * Creates an instance of a class through the constructor that accepts the types of the arguments, invoked through
+	 * the reflection API. If no constructor matches, this method throws an {@link Exception}, even though it does not
+	 * declare it.
+	 *
+	 * @param <T> the type of the instance
+	 * @param targetClass the class
+	 * @param arguments the arguments
+	 * @return the new instance
+	 */
 	public <T> T newInstanceOf(
 		Class<?> targetClass,
 		Object... arguments
@@ -72,6 +97,15 @@ public class Constructors extends Members.Handler.OfExecutable<Constructor<?>, C
 		});
 	}
 
+	/**
+	 * Creates an instance of a class through the constructor that accepts the types of the arguments, invoked through a
+	 * method handle.
+	 *
+	 * @param <T> the type of the instance
+	 * @param targetClass the class
+	 * @param arguments the arguments
+	 * @return the new instance
+	 */
 	public <T> T newInstanceDirectOf(
 		Class<?> targetClass,
 		Object... arguments
@@ -87,6 +121,15 @@ public class Constructors extends Members.Handler.OfExecutable<Constructor<?>, C
 		);
 	}
 
+	/**
+	 * Returns the only constructor of a class whose parameters accept the given types, made accessible: among more
+	 * constructors, the one whose parameter types exactly match. If more than one constructor matches, this method
+	 * throws an {@link Exception}, even though it does not declare it.
+	 *
+	 * @param targetClass the class
+	 * @param argumentTypes the types of the arguments
+	 * @return the constructor, or {@code null} if no constructor matches
+	 */
 	public Constructor<?> findOneAndMakeItAccessible(Class<?> targetClass, Class<?>... argumentTypes) {
 		Collection<Constructor<?>> members = findAllAndMakeThemAccessible(targetClass, argumentTypes);
 		if (members.size() == 1) {
@@ -105,6 +148,14 @@ public class Constructors extends Members.Handler.OfExecutable<Constructor<?>, C
 		return null;
 	}
 
+	/**
+	 * Returns the first constructor of a class whose parameters accept the given types, made accessible: among more
+	 * constructors, the first one whose parameter types exactly match, if any.
+	 *
+	 * @param targetClass the class
+	 * @param inputParameterTypesOrSubTypes the types of the arguments
+	 * @return the constructor, or {@code null} if no constructor matches
+	 */
 	public Constructor<?> findFirstAndMakeItAccessible(Class<?> targetClass, Class<?>... inputParameterTypesOrSubTypes) {
 		Collection<Constructor<?>> members = findAllAndMakeThemAccessible(targetClass, inputParameterTypesOrSubTypes);
 		if (members.size() == 1) {
@@ -119,6 +170,14 @@ public class Constructors extends Members.Handler.OfExecutable<Constructor<?>, C
 		return null;
 	}
 
+	/**
+	 * Returns all the constructors of a class whose parameters accept the given types, made accessible. Without types,
+	 * the constructors with a single varargs parameter are returned too.
+	 *
+	 * @param targetClass the class
+	 * @param inputParameterTypesOrSubTypes the types of the arguments
+	 * @return the constructors found
+	 */
 	public Collection<Constructor<?>> findAllAndMakeThemAccessible(
 		Class<?> targetClass,
 		Class<?>... inputParameterTypesOrSubTypes
@@ -139,6 +198,12 @@ public class Constructors extends Members.Handler.OfExecutable<Constructor<?>, C
 		});
 	}
 
+	/**
+	 * Returns all the constructors of a class, made accessible.
+	 *
+	 * @param targetClass the class
+	 * @return the constructors found
+	 */
 	public Collection<Constructor<?>> findAllAndMakeThemAccessible(
 		Class<?> targetClass
 	) {
@@ -155,6 +220,14 @@ public class Constructors extends Members.Handler.OfExecutable<Constructor<?>, C
 		return members;
 	}
 
+	/**
+	 * Returns the method handle of the constructor of a class that accepts the given types, found through a lookup with
+	 * full access to the class.
+	 *
+	 * @param targetClass the class
+	 * @param inputParameterTypesOrSubTypes the types of the arguments
+	 * @return the method handle
+	 */
 	public MethodHandle findDirectHandle(Class<?> targetClass, Class<?>... inputParameterTypesOrSubTypes) {
 		return findDirectHandleBox(targetClass, inputParameterTypesOrSubTypes).getHandler();
 	}

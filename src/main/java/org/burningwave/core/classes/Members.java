@@ -62,13 +62,36 @@ import java.util.stream.Stream;
 
 import org.burningwave.core.function.TriFunction;
 
+/**
+ * Finds the members of a class, filtered through a {@link MemberCriteria}, in the class and, depending on the criteria,
+ * in its interfaces and superclasses: the members declared by a class are retrieved through the JVM driver, so they
+ * include the ones that the reflection API hides. It is also the base of the {@link Fields}, {@link Methods} and
+ * {@link Constructors} components.
+ * <p>
+ * The component is supplied by {@link org.burningwave.core.assembler.StaticComponentContainer#Members}.
+ */
 @SuppressWarnings("unchecked")
 public class Members {
 
+	/**
+	 * Creates the component. Usually it is not called directly: the component is supplied by
+	 * {@link org.burningwave.core.assembler.StaticComponentContainer#Members}.
+	 *
+	 * @return the new component
+	 */
 	public static Members create() {
 		return new Members();
 	}
 
+	/**
+	 * Returns the only member that matches a criteria. If more than one member matches, this method throws an
+	 * {@link Exception}, even though it does not declare it.
+	 *
+	 * @param <M> the type of the member
+	 * @param criteria the member criteria
+	 * @param classFrom the class where the search starts
+	 * @return the member, or {@code null} if no member matches
+	 */
 	public <M extends Member> M findOne(MemberCriteria<M, ?, ?> criteria, Class<?> classFrom) {
 		Collection<M> members = findAll(criteria, classFrom);
 		if (members.size() > 1) {
@@ -77,6 +100,16 @@ public class Members {
 		return members.stream().findFirst().orElse(null);
 	}
 
+	/**
+	 * Returns all the members that match a criteria: first the ones of the class, then the ones of its interfaces and
+	 * of its superclasses, up to the class where the criteria stops the scan. If the criteria has a result predicate
+	 * that the members found do not pass, the result is empty.
+	 *
+	 * @param <M> the type of the members
+	 * @param criteria the member criteria
+	 * @param classFrom the class where the search starts
+	 * @return the members found
+	 */
 	public <M extends Member> Collection<M> findAll(MemberCriteria<M, ?, ?> criteria, Class<?> classFrom) {
 		Collection<M> result = findAll(
 			classFrom,
@@ -139,10 +172,26 @@ public class Members {
 		);
 	}
 
+	/**
+	 * Tells whether at least one member matches a criteria.
+	 *
+	 * @param <M> the type of the members
+	 * @param criteria the member criteria
+	 * @param classFrom the class where the search starts
+	 * @return {@code true} if a member matches
+	 */
 	public <M extends Member> boolean match(MemberCriteria<M, ?, ?> criteria, Class<?> classFrom) {
 		return findFirst(criteria, classFrom) != null;
 	}
 
+	/**
+	 * Returns the first member that matches a criteria, in the order of {@link #findAll(MemberCriteria, Class)}.
+	 *
+	 * @param <M> the type of the member
+	 * @param criteria the member criteria
+	 * @param classFrom the class where the search starts
+	 * @return the member, or {@code null} if no member matches
+	 */
 	public <M extends Member> M findFirst(MemberCriteria<M, ?, ?> criteria, Class<?> classFrom) {
 		Predicate<Collection<M>> resultPredicate = criteria.getResultPredicate();
 		if (resultPredicate == null) {
@@ -198,20 +247,54 @@ public class Members {
 				findFirst(initialClsFrom, currentScannedClass.getSuperclass(), clsPredicate, memberSupplier, predicate, visitedInterfaces);
 	}
 
+	/**
+	 * The base class of the components that handle a kind of members, such as {@link Fields}.
+	 *
+	 * @param <M> the type of the members
+	 * @param <C> the type of the member criteria
+	 */
 	public static abstract class Handler<M extends Member, C extends MemberCriteria<M, C, ?>> {
 
+		/**
+		 * Returns the only member that matches a criteria: see {@link Members#findOne(MemberCriteria, Class)}.
+		 *
+		 * @param criteria the member criteria
+		 * @param classFrom the class where the search starts
+		 * @return the member, or {@code null} if no member matches
+		 */
 		public M findOne(C criteria, Class<?> classFrom) {
 			return Members.findOne(criteria, classFrom);
 		}
 
+		/**
+		 * Returns all the members that match a criteria: see {@link Members#findAll(MemberCriteria, Class)}.
+		 *
+		 * @param criteria the member criteria
+		 * @param classFrom the class where the search starts
+		 * @return the members found
+		 */
 		public Collection<M> findAll(C criteria, Class<?> classFrom) {
 			return Members.findAll(criteria, classFrom);
 		}
 
+		/**
+		 * Tells whether at least one member matches a criteria.
+		 *
+		 * @param criteria the member criteria
+		 * @param classFrom the class where the search starts
+		 * @return {@code true} if a member matches
+		 */
 		public boolean match(C criteria, Class<?> classFrom) {
 			return Members.match(criteria, classFrom);
 		}
 
+		/**
+		 * Returns the first member that matches a criteria: see {@link Members#findFirst(MemberCriteria, Class)}.
+		 *
+		 * @param criteria the member criteria
+		 * @param classFrom the class where the search starts
+		 * @return the member, or {@code null} if no member matches
+		 */
 		public M findFirst(C criteria, Class<?> classFrom) {
 			return Members.findFirst(criteria, classFrom);
 		}
@@ -244,6 +327,13 @@ public class Members {
 			return member;
 		}
 
+		/**
+		 * Returns all the members that match a criteria, after making them accessible through the JVM driver.
+		 *
+		 * @param criteria the member criteria
+		 * @param targetClass the class where the search starts
+		 * @return the members found
+		 */
 		public Collection<M> findAllAndMakeThemAccessible(
 			C criteria,
 			Class<?> targetClass
@@ -255,6 +345,13 @@ public class Members {
 			);
 		}
 
+		/**
+		 * Sets the accessible flag of a member through the JVM driver, which works also when the module system would
+		 * not allow it.
+		 *
+		 * @param member the member
+		 * @param flag the value of the flag
+		 */
 		public void setAccessible(M member, boolean flag) {
 			Driver.setAccessible((AccessibleObject)member, flag);
 		}
@@ -277,9 +374,19 @@ public class Members {
 			return cacheKey;
 		}
 
+		/**
+		 * The base class of the components that handle methods and constructors: it also finds their method handles and
+		 * retrieves the callers of the current method from the stack trace.
+		 *
+		 * @param <E> the type of the executables
+		 * @param <C> the type of the criteria
+		 */
 		public static abstract class OfExecutable<E extends Executable, C extends ExecutableMemberCriteria<E, C, ?>> extends Members.Handler<E, C> {
 			private Collection<String> classNamesToIgnoreToDetectTheCallingMethod;
 
+			/**
+			 * Creates the handler.
+			 */
 			public OfExecutable() {
 				classNamesToIgnoreToDetectTheCallingMethod = new HashSet<>();
 				Class<?> cls = this.getClass();
@@ -454,13 +561,35 @@ public class Members {
 				return membersThatMatch;
 			}
 
+			/**
+			 * Returns the stack trace element of the external caller of the method that calls this one, that is the
+			 * first element of the stack trace, after the one of the calling method, that belongs to another source
+			 * file.
+			 *
+			 * @return the stack trace element of the external caller
+			 */
 			public StackTraceElement retrieveExternalCallerInfo() {
 				return retrieveExternalCallerInfo(Thread.currentThread().getStackTrace(), 1);
 			}
 
+			/**
+			 * Returns the element of a stack trace that belongs to the external caller of the method that calls this
+			 * one: see {@link #retrieveExternalCallerInfo()}.
+			 *
+			 * @param stackTrace the stack trace
+			 * @return the stack trace element of the external caller
+			 */
 			public StackTraceElement retrieveExternalCallerInfo(StackTraceElement[] stackTrace) {
 				return retrieveExternalCallerInfo(stackTrace, 1);
 			}
+			/**
+			 * Returns the element of a stack trace that belongs to an external caller of the method that calls this
+			 * one, at a given depth among the external callers.
+			 *
+			 * @param stackTrace the stack trace
+			 * @param level the depth of the caller, starting from 1
+			 * @return the stack trace element of the external caller
+			 */
 			public StackTraceElement retrieveExternalCallerInfo(StackTraceElement[] stackTrace, int level) {
 				return retrieveExternalCallerInfo(stackTrace, (clientMethodSTE, currentIteratedSTE) ->
 					!retrieveFileNameRelativePath(clientMethodSTE).equals(retrieveFileNameRelativePath(currentIteratedSTE)),
@@ -468,22 +597,61 @@ public class Members {
 				);
 			}
 
+			/**
+			 * Returns the stack trace element of the first external caller of the method that calls this one, selected
+			 * through a filter. The level is currently not used: the method always returns the first external caller.
+			 *
+			 * @param filter the filter, which receives the stack trace element of the calling method and an element of
+			 * the stack trace, and tells whether the latter is an external caller
+			 * @param level not used
+			 * @return the stack trace element of the external caller
+			 */
 			public StackTraceElement retrieveExternalCallerInfo(BiPredicate<StackTraceElement, StackTraceElement> filter, int level) {
 				return retrieveExternalCallerInfo(Thread.currentThread().getStackTrace(), filter, 1);
 			}
 
+			/**
+			 * Returns the element of a stack trace that belongs to an external caller of the method that calls this
+			 * one, selected through a filter, at a given depth.
+			 *
+			 * @param stackTrace the stack trace
+			 * @param filter the filter, which receives the stack trace element of the calling method and an element of
+			 * the stack trace, and tells whether the latter is an external caller
+			 * @param level the depth of the caller, starting from 1
+			 * @return the stack trace element of the external caller
+			 */
 			public StackTraceElement retrieveExternalCallerInfo(StackTraceElement[] stackTrace, BiPredicate<StackTraceElement, StackTraceElement> filter, int level) {
 				return retrieveExternalCallersInfo(stackTrace, filter, level).get(level - 1);
 			}
 
+			/**
+			 * Returns the stack trace elements of the external callers of the method that calls this one, up to a given
+			 * depth.
+			 *
+			 * @param level the depth
+			 * @return the stack trace elements of the external callers
+			 */
 			public List<StackTraceElement> retrieveExternalCallersInfo(int level) {
 				return retrieveCallersInfo(Thread.currentThread().getStackTrace(), level);
 			}
 
+			/**
+			 * Returns the stack trace elements of all the external callers of the method that calls this one.
+			 *
+			 * @return the stack trace elements of the external callers
+			 */
 			public List<StackTraceElement> retrieveExternalCallersInfo() {
 				return retrieveCallersInfo(Thread.currentThread().getStackTrace(), -1);
 			}
 
+			/**
+			 * Returns the elements of a stack trace that belong to the external callers of the method that calls this
+			 * one, up to a given depth.
+			 *
+			 * @param stackTrace the stack trace
+			 * @param level the depth, or a negative number for all the external callers
+			 * @return the stack trace elements of the external callers
+			 */
 			public List<StackTraceElement> retrieveCallersInfo(StackTraceElement[] stackTrace, int level) {
 				return retrieveExternalCallersInfo(stackTrace, (clientMethodSTE, currentIteratedSTE) ->
 					!retrieveFileNameRelativePath(clientMethodSTE).equals(retrieveFileNameRelativePath(currentIteratedSTE)),
@@ -497,6 +665,16 @@ public class Members {
 				).orElseGet(() -> "") + stackTraceElement.getFileName();
 			}
 
+			/**
+			 * Returns the elements of a stack trace that belong to the external callers of the method that calls this
+			 * one, selected through a filter, up to a given depth.
+			 *
+			 * @param stackTrace the stack trace
+			 * @param filter the filter, which receives the stack trace element of the calling method and an element of
+			 * the stack trace, and tells whether the latter is an external caller
+			 * @param level the depth, or a negative number for all the external callers
+			 * @return the stack trace elements of the external callers
+			 */
 			public List<StackTraceElement> retrieveExternalCallersInfo(StackTraceElement[] stackTrace, BiPredicate<StackTraceElement, StackTraceElement> filter, int level) {
 				List<StackTraceElement> clientMethodCallersSTE = new ArrayList<>();
 				if (level == 0) {
@@ -523,6 +701,13 @@ public class Members {
 				return clientMethodCallersSTE;
 			}
 
+			/**
+			 * Returns a method handle for a method or a constructor, found through a lookup with full access to its
+			 * class, so that it can be invoked even if it is not accessible. The method handles are cached.
+			 *
+			 * @param executable the method or the constructor
+			 * @return the method handle
+			 */
 			public MethodHandle findDirectHandle(E executable) {
 				return findDirectHandleBox(executable).getHandler();
 			}
@@ -549,16 +734,38 @@ public class Members {
 				});
 			}
 
+			/**
+			 * Returns the method handles of all the members that match a criteria.
+			 *
+			 * @param criteria the criteria
+			 * @param clsFrom the class where the search starts
+			 * @return the method handles
+			 */
 			public Collection<MethodHandle> findAllDirectHandle(C criteria, Class<?> clsFrom) {
 				return findAll(
 					criteria, clsFrom
 				).stream().map(this::findDirectHandle).collect(Collectors.toSet());
 			}
 
+			/**
+			 * Returns the method handle of the first member that matches a criteria.
+			 *
+			 * @param criteria the criteria
+			 * @param clsFrom the class where the search starts
+			 * @return the method handle, or {@code null} if no member matches
+			 */
 			public MethodHandle findFirstDirectHandle(C criteria, Class<?> clsFrom) {
 				return Optional.ofNullable(findFirst(criteria, clsFrom)).map(this::findDirectHandle).orElseGet(() -> null);
 			}
 
+			/**
+			 * Returns the method handle of the only member that matches a criteria: if more than one member matches,
+			 * this method throws an {@link Exception}, even though it does not declare it.
+			 *
+			 * @param criteria the criteria
+			 * @param clsFrom the class where the search starts
+			 * @return the method handle, or {@code null} if no member matches
+			 */
 			public MethodHandle findOneDirectHandle(C criteria, Class<?> clsFrom) {
 				return Optional.ofNullable(findOne(criteria, clsFrom)).map(this::findDirectHandle).orElseGet(() -> null);
 			}
@@ -567,6 +774,11 @@ public class Members {
 
 			abstract MethodHandle retrieveMethodHandle(MethodHandles.Lookup consulter, E executable) throws NoSuchMethodException, IllegalAccessException;
 
+			/**
+			 * A method or a constructor together with its method handle and with the lookup that found it.
+			 *
+			 * @param <E> the type of the executable
+			 */
 			public static class Box<E extends Executable> {
 				MethodHandles.Lookup consulter;
 				E executable;
@@ -579,14 +791,29 @@ public class Members {
 					this.handler = handler;
 				}
 
+				/**
+				 * Returns the lookup that found the method handle.
+				 *
+				 * @return the lookup
+				 */
 				public MethodHandles.Lookup getConsulter() {
 					return consulter;
 				}
 
+				/**
+				 * Returns the method or the constructor.
+				 *
+				 * @return the method or the constructor
+				 */
 				public E getExecutable() {
 					return executable;
 				}
 
+				/**
+				 * Returns the method handle.
+				 *
+				 * @return the method handle
+				 */
 				public MethodHandle getHandler() {
 					return handler;
 				}
