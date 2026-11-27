@@ -25,6 +25,10 @@ jobs:
         exclude:
           - os: ubuntu-latest
             java: 10
+          - os: ubuntu-latest
+            java: 26
+          - os: ubuntu-latest
+            java: 27
     timeout-minutes: 30
     runs-on: ${{ matrix.os }}
     steps:
