@@ -42,6 +42,7 @@ import java.util.Iterator;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -581,7 +582,7 @@ public abstract class Thread extends java.lang.Thread {
 			}
 		}
 
-		private static long threadNumberSupplier;
+		private static final AtomicLong threadNumberSupplier = new AtomicLong();
 
 		private String name;
 		private volatile int threadCount;
@@ -880,7 +881,7 @@ public abstract class Thread extends java.lang.Thread {
 		Thread createPoolableThread() {
 			++poolableThreadCount;
 			++threadCount;
-			return new Poolable(this, ++threadNumberSupplier);
+			return new Poolable(this, threadNumberSupplier.incrementAndGet());
 		}
 
 		/**
@@ -890,7 +891,7 @@ public abstract class Thread extends java.lang.Thread {
 		 */
 		public Thread createDetachedThread() {
 			++threadCount;
-			return new Detached(this, ++threadNumberSupplier);
+			return new Detached(this, threadNumberSupplier.incrementAndGet());
 		}
 
 		private Integer addForwardPoolableSleepingThread(Thread.Poolable thread) {
@@ -1222,10 +1223,30 @@ public abstract class Thread extends java.lang.Thread {
 			}
 		}
 
+		/**
+		 * Starts a thread, which executes an operation in a loop: the thread keeps the name that the supplier of the
+		 * threads assigns to it, which is different for each thread.
+		 *
+		 * @param isDaemon {@code true} to start a daemon thread
+		 * @param priority the priority of the thread
+		 * @param executable the operation, which receives the thread
+		 * @return the name of the thread, which can be passed to {@link #stop(String)}, {@link #join(String)} and
+		 * {@link #isAlive(String)}
+		 */
 		public String startLooping(boolean isDaemon, int priority, Consumer<Thread> executable) {
 			return start(null, true, isDaemon, priority, executable).getName();
 		}
 
+		/**
+		 * Starts a thread, which executes an operation once: the thread keeps the name that the supplier of the threads
+		 * assigns to it, which is different for each thread.
+		 *
+		 * @param isDaemon {@code true} to start a daemon thread
+		 * @param priority the priority of the thread
+		 * @param executable the operation, which receives the thread
+		 * @return the name of the thread, which can be passed to {@link #stop(String)}, {@link #join(String)} and
+		 * {@link #isAlive(String)}
+		 */
 		public String start(boolean isDaemon, int priority, Consumer<Thread> executable) {
 			return start(null, false, isDaemon, priority, executable).getName();
 		}
@@ -1257,24 +1278,24 @@ public abstract class Thread extends java.lang.Thread {
 		}
 
 		private Thread start(String threadName, boolean isLooper, boolean isDaemon, int priority, Consumer<Thread> executable) {
-			return Synchronizer.execute(threadName, () -> {
-				Thread thr = threads.get(threadName);
-				if (thr != null) {
-					stop(threadName);
+			Thread thr = threadSupplier.createDetachedThread().setExecutable(thread -> {
+				try {
+					executable.accept(thread);
+				} catch (Throwable exc) {
+					ManagedLoggerRepository.logError(getClass()::getName, exc);
 				}
-				thr = threadSupplier.createDetachedThread().setExecutable(thread -> {
-					try {
-						executable.accept(thread);
-					} catch (Throwable exc) {
-						ManagedLoggerRepository.logError(getClass()::getName, exc);
-					}
-				}, isLooper);
-				if (threadName != null) {
-					thr.setName(threadName);
+			}, isLooper);
+			if (threadName != null) {
+				thr.setName(threadName);
+			}
+			thr.setPriority(priority);
+			thr.setDaemon(isDaemon);
+			String name = thr.getName();
+			return Synchronizer.execute(name, () -> {
+				if (threads.get(name) != null) {
+					stop(name);
 				}
-				thr.setPriority(priority);
-				thr.setDaemon(isDaemon);
-				threads.put(threadName, thr);
+				threads.put(name, thr);
 				thr.start();
 				return thr;
 			});
