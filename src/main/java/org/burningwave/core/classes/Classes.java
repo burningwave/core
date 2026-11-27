@@ -81,6 +81,13 @@ import org.burningwave.core.classes.Fields.NoSuchFieldException;
 import org.burningwave.core.function.Executor;
 import org.burningwave.core.io.FileSystemItem;
 
+/**
+ * Utility methods for classes, such as retrieving the class loader or the byte code of a class, and the declared
+ * members of a class, which are cached by class loader. The component is supplied by
+ * {@link org.burningwave.core.assembler.StaticComponentContainer#Classes}; the nested {@link Loaders} component, which
+ * works on the class loaders, is supplied by
+ * {@link org.burningwave.core.assembler.StaticComponentContainer#ClassLoaders}.
+ */
 @SuppressWarnings({"unchecked", "resource"})
 public class Classes implements MembersRetriever {
 	Field[] emtpyFieldsArray;
@@ -94,14 +101,34 @@ public class Classes implements MembersRetriever {
 		emptyConstructorsArray = new Constructor<?>[]{};
 	}
 
+	/**
+	 * Creates the component. Usually it is not called directly: the component is supplied by
+	 * {@link org.burningwave.core.assembler.StaticComponentContainer#Classes}.
+	 *
+	 * @return the new component
+	 */
 	public static Classes create() {
 		return new Classes();
 	}
 
+	/**
+	 * Returns the class of an object.
+	 *
+	 * @param <T> the type of the object
+	 * @param object the object
+	 * @return the class of the object, or {@code null} if the object is {@code null}
+	 */
 	public <T> Class<T> retrieveFrom(Object object) {
 		return object != null ? (Class<T>)object.getClass() : null;
 	}
 
+	/**
+	 * Returns the classes of some objects.
+	 *
+	 * @param objects the objects
+	 * @return the classes of the objects, with {@code null} for the {@code null} objects, or an array with a single
+	 * {@code null} element if the array of the objects is {@code null}
+	 */
 	public Class<?>[] retrieveFrom(Object... objects) {
 		Class<?>[] classes = null;
 		if (objects != null) {
@@ -117,6 +144,13 @@ public class Classes implements MembersRetriever {
 		return classes;
 	}
 
+	/**
+	 * Extracts the name of a class from the message of an exception thrown because the class is not found or cannot be
+	 * initialized, such as a {@link NoClassDefFoundError}: the slashes of the name are converted into dots.
+	 *
+	 * @param exc the exception
+	 * @return the name of the class, or {@code null} if the message does not end with a single class name
+	 */
 	public String retrieveName(Throwable exc) {
 		String className = exc.getMessage();
 		if (className != null) {
@@ -134,6 +168,13 @@ public class Classes implements MembersRetriever {
 		return className;
 	}
 
+	/**
+	 * Extracts, as {@link #retrieveName(Throwable)} does, the names of the classes from the messages of an exception
+	 * and of its causes.
+	 *
+	 * @param exc the exception
+	 * @return the names of the classes, in the order of the causes
+	 */
 	public Collection<String> retrieveNames(Throwable exc) {
 		Collection<String> classesName = new LinkedHashSet<>();
 		Optional.ofNullable(retrieveName(exc)).map(classesName::add);
@@ -143,6 +184,12 @@ public class Classes implements MembersRetriever {
 		return classesName;
 	}
 
+	/**
+	 * Returns the name of the package of a class.
+	 *
+	 * @param className the name of the class
+	 * @return the name of the package, or {@code null} if the class is in the unnamed package
+	 */
 	public String retrievePackageName(String className) {
 		String packageName = null;
 		if (className.contains(("."))) {
@@ -151,6 +198,12 @@ public class Classes implements MembersRetriever {
 		return packageName;
 	}
 
+	/**
+	 * Returns the simple name of a class: the part of the name after the last dot and after the last {@code $}.
+	 *
+	 * @param className the name of the class
+	 * @return the simple name of the class
+	 */
 	public String retrieveSimpleName(String className) {
 		String classSimpleName = null;
 		if (className.contains(("."))) {
@@ -164,6 +217,13 @@ public class Classes implements MembersRetriever {
 		return classSimpleName;
 	}
 
+	/**
+	 * Returns the relative path of the class file of a class, built from the name of its package and from its simple
+	 * name, as in {@code org/example/Service.class}.
+	 *
+	 * @param cls the class
+	 * @return the relative path of the class file
+	 */
 	public String toPath(Class<?> cls) {
 		String path = cls.getSimpleName().replace(".", "$");
 		Package pckg = cls.getPackage();
@@ -173,10 +233,23 @@ public class Classes implements MembersRetriever {
 		return path;
 	}
 
+	/**
+	 * Converts the name of a class into a path, by replacing the dots with slashes: no extension is added.
+	 *
+	 * @param className the name of the class
+	 * @return the path
+	 */
 	public String toPath(String className) {
 		return className.replace(".", "/");
 	}
 
+	/**
+	 * Returns the class loader of a class.
+	 *
+	 * @param cls the class
+	 * @return the class loader of the class, or the system class loader for the classes loaded by the bootstrap class
+	 * loader
+	 */
 	public ClassLoader getClassLoader(Class<?> cls) {
 		ClassLoader clsLoader = cls.getClassLoader();
 		if (clsLoader == null) {
@@ -185,6 +258,13 @@ public class Classes implements MembersRetriever {
 		return clsLoader;
 	}
 
+	/**
+	 * Returns the byte code of a class, read as a resource of its class loader. If the byte code cannot be found, it
+	 * throws a {@link NullPointerException}.
+	 *
+	 * @param cls the class
+	 * @return the byte code of the class, or {@code null} for a primitive type
+	 */
 	public ByteBuffer getByteCode(Class<?> cls) {
 		if (cls.isPrimitive()) {
 			return null;
@@ -214,6 +294,15 @@ public class Classes implements MembersRetriever {
 		}
 	}
 
+	/**
+	 * Creates an instance through a constructor: if the constructor cannot be invoked through reflection, for example
+	 * because it is not accessible, it is invoked through the driver.
+	 *
+	 * @param <T> the type of the instance
+	 * @param ctor the constructor
+	 * @param params the arguments of the constructor; a {@code null} array is passed as a single {@code null} argument
+	 * @return the new instance
+	 */
 	public <T> T newInstance(Constructor<T> ctor, Object... params) {
 		if (params == null) {
 			params = new Object[] {null};
@@ -274,6 +363,13 @@ public class Classes implements MembersRetriever {
 		return cls.getName().replace(".", "/");
 	}
 
+	/**
+	 * Tells whether a class has been loaded by a class loader or by one of its parents.
+	 *
+	 * @param cls the class
+	 * @param classLoader the class loader
+	 * @return {@code true} if the class has been loaded by the class loader or by one of its parents
+	 */
 	public boolean isLoadedBy(Class<?> cls, ClassLoader classLoader) {
 		ClassLoader parentClassLoader = null;
 		if (cls.getClassLoader() == classLoader) {
@@ -285,14 +381,36 @@ public class Classes implements MembersRetriever {
 		}
 	}
 
+	/**
+	 * Tells whether a class is assignable from another one, as {@link Class#isAssignableFrom(Class)} does, after
+	 * replacing the primitive types with their wrappers.
+	 *
+	 * @param cls_01 the class to which the other one is assigned
+	 * @param cls_02 the class to assign
+	 * @return {@code true} if the second class is assignable to the first one
+	 */
 	public boolean isAssignableFrom(Class<?> cls_01, Class<?> cls_02) {
 		return getClassOrWrapper(cls_01).isAssignableFrom(getClassOrWrapper(cls_02));
 	}
 
+	/**
+	 * Returns the wrapper of a primitive type, or the class itself if it is not a primitive type.
+	 *
+	 * @param cls the class
+	 * @return the wrapper of the primitive type, or the class itself
+	 */
 	public Class<?> getClassOrWrapper(Class<?> cls) {
 		return io.github.toolfactory.jvm.util.Classes.getClassOrWrapper(cls);
 	}
 
+	/**
+	 * Returns a function that reads the elements of an array by index, also when the array has a primitive component
+	 * type.
+	 *
+	 * @param <I> the type of the array
+	 * @param items the array
+	 * @return the function that receives an index and returns the element at that index
+	 */
 	public <I> Function<Integer, ?> buildArrayValueRetriever(I items) {
 		Class<?> componentType = items.getClass().getComponentType();
 		if (componentType.isPrimitive()) {
@@ -326,6 +444,14 @@ public class Classes implements MembersRetriever {
 		return index -> itemArray[index];
 	}
 
+	/**
+	 * Returns the component type of the innermost dimension of an array type, such as {@code String} for
+	 * {@code String[][]}.
+	 *
+	 * @param cls the array type
+	 * @return the component type
+	 * @throws IllegalArgumentException if the class is not an array type
+	 */
 	public Class<?> getComponentType(Class<?> cls) {
 		if (!cls.isArray()) {
 			throw new IllegalArgumentException(Strings.compile("{} is not an array type", cls.getName()));
@@ -334,10 +460,27 @@ public class Classes implements MembersRetriever {
 		return cls;
 	}
 
+	/**
+	 * Utility methods for class loaders: it changes the parent of a class loader, also of the builtin class loaders of
+	 * Java 9 and later, adds class paths to it, finds the paths that it loads, and loads or defines classes in it. The
+	 * component is supplied by {@link org.burningwave.core.assembler.StaticComponentContainer#ClassLoaders}.
+	 */
 	public static class Loaders implements Closeable {
+		/**
+		 * The internal maps of the packages defined in the class loaders, cached by class loader.
+		 */
 		protected Map<ClassLoader, Map<String, ?>> classLoadersPackages;
+		/**
+		 * The method handles of the methods of the class loaders, cached by name.
+		 */
 		protected Map<String, MethodHandle> classLoadersMethods;
+		/**
+		 * The field that holds the parent of a builtin class loader, or {@code null} on Java 8.
+		 */
 		protected Field builtinClassLoaderClassParentField;
+		/**
+		 * The listeners notified when this component changes the parent of a class loader.
+		 */
 		protected Collection<NotificationListenerOfParentsChange> registeredNotificationListenerOfParentsChange;
 
 		private Loaders() {
@@ -355,10 +498,21 @@ public class Classes implements MembersRetriever {
 			cls = ChangeParentsContext.Elements.class;
 		}
 
+		/**
+		 * Creates the component. Usually it is not called directly: the component is supplied by
+		 * {@link org.burningwave.core.assembler.StaticComponentContainer#ClassLoaders}.
+		 *
+		 * @return the new component
+		 */
 		public static Loaders create() {
 			return new Loaders();
 		}
 
+		/**
+		 * Registers a listener notified when this component changes the parent of a class loader.
+		 *
+		 * @param listener the listener
+		 */
 		public void registerNotificationListenerOfParentsChange(NotificationListenerOfParentsChange listener) {
 			synchronized (registeredNotificationListenerOfParentsChange) {
 				this.registeredNotificationListenerOfParentsChange.add(listener);
@@ -379,16 +533,33 @@ public class Classes implements MembersRetriever {
 			}
 		}
 
+		/**
+		 * Unregisters a listener of the changes of the parents.
+		 *
+		 * @param listener the listener
+		 */
 		public void unregisterNotificationListenerOfParentsChange(NotificationListenerOfParentsChange listener) {
 			synchronized (registeredNotificationListenerOfParentsChange) {
 				this.registeredNotificationListenerOfParentsChange.remove(listener);
 			}
 		}
 
+		/**
+		 * Returns the parents of a class loader, from the nearest to the farthest.
+		 *
+		 * @param classLoader the class loader
+		 * @return the parents of the class loader
+		 */
 		public Collection<ClassLoader> getAllParents(ClassLoader classLoader) {
 			return getHierarchy(classLoader, false);
 		}
 
+		/**
+		 * Returns a class loader followed by its parents, from the nearest to the farthest.
+		 *
+		 * @param classLoader the class loader
+		 * @return the class loader and its parents
+		 */
 		public Collection<ClassLoader> getHierarchy(ClassLoader classLoader) {
 			return getHierarchy(classLoader, true);
 		}
@@ -404,14 +575,46 @@ public class Classes implements MembersRetriever {
 			return classLoaders;
 		}
 
+		/**
+		 * Sets a class loader as the parent of the {@linkplain #getMaster(ClassLoader) master} of another class loader,
+		 * as {@link #setAsParent(ClassLoader, ClassLoader)} does.
+		 *
+		 * @param classLoader the class loader whose master receives the new parent
+		 * @param futureParent the new parent
+		 * @return a function that, applied to {@code true}, restores the previous parents; in any case it returns the
+		 * previous parent of the master
+		 */
 		public Function<Boolean, ClassLoader> setAsMaster(ClassLoader classLoader, ClassLoader futureParent) {
 			return setAsParent(getMaster(classLoader), futureParent);
 		}
 
+		/**
+		 * Sets a class loader as the parent of another one, keeping the previous hierarchy, as
+		 * {@link #setAsParent(ClassLoader, ClassLoader, boolean)} does.
+		 *
+		 * @param target the class loader that receives the new parent
+		 * @param originalFutureParent the new parent
+		 * @return a function that, applied to {@code true}, restores the previous parents; in any case it returns the
+		 * previous parent of the target
+		 */
 		public Function<Boolean, ClassLoader> setAsParent(ClassLoader target, ClassLoader originalFutureParent) {
 			return setAsParent(target, originalFutureParent, true);
 		}
 
+		/**
+		 * Sets a class loader as the parent of another one, by changing the internal state of the target, and notifies
+		 * the registered listeners. If the hierarchy is kept and both the previous and the new parent are not
+		 * {@code null}, the previous parent becomes the parent of the {@linkplain #getMaster(ClassLoader) master} of
+		 * the new parent, so that the target still reaches its previous parents. A new parent of a builtin class loader
+		 * is first converted with {@link #convertToBuiltinClassLoader(ClassLoader)}.
+		 *
+		 * @param target the class loader that receives the new parent
+		 * @param newParent the new parent
+		 * @param mantainHierarchy {@code true} to keep the previous parents above the new one
+		 * @return a function that, applied to {@code true}, restores the previous parents; in any case it returns the
+		 * previous parent of the target
+		 * @throws IllegalArgumentException if the new parent is the target itself or its current parent
+		 */
 		public Function<Boolean, ClassLoader> setAsParent(ClassLoader target, ClassLoader newParent, boolean mantainHierarchy) {
 			if (target == newParent) {
 				throw new IllegalArgumentException("The target cannot be the same instance");
@@ -509,6 +712,14 @@ public class Classes implements MembersRetriever {
 			}
 		}
 
+		/**
+		 * Returns a builtin class loader, which can be the parent of a builtin class loader of Java 9 and later: the
+		 * class loader itself if it is already a builtin class loader, otherwise a new instance of the class loader
+		 * delegate defined by the driver, which delegates the loading of the classes to the given class loader.
+		 *
+		 * @param classLoader the class loader
+		 * @return the builtin class loader, or {@code null} on Java 8
+		 */
 		public ClassLoader convertToBuiltinClassLoader(ClassLoader classLoader) {
 			if (Driver.getBuiltinClassLoaderClass() == null ) {
 				return null;
@@ -536,6 +747,13 @@ public class Classes implements MembersRetriever {
 			}
 		}
 
+		/**
+		 * Returns the parent of a class loader, read from the internal state of the builtin class loaders and from the
+		 * delegated class loader of a class loader delegate.
+		 *
+		 * @param classLoader the class loader
+		 * @return the parent of the class loader, or {@code null} if it has none
+		 */
 		public ClassLoader getParent(ClassLoader classLoader) {
 			if (Driver.isClassLoaderDelegate(classLoader)) {
 				return getParent(Fields.getDirect(classLoader, "classLoader"));
@@ -546,6 +764,13 @@ public class Classes implements MembersRetriever {
 			}
 		}
 
+		/**
+		 * Returns the class loader at the top of the hierarchy of a class loader: its farthest parent, or the class
+		 * loader itself if it has no parent.
+		 *
+		 * @param classLoader the class loader
+		 * @return the master of the class loader
+		 */
 		public  ClassLoader getMaster(ClassLoader classLoader) {
 			ClassLoader parentClassLoader = null;
 			while ((parentClassLoader = getParent(classLoader)) != null) {
@@ -554,6 +779,14 @@ public class Classes implements MembersRetriever {
 			return classLoader;
 		}
 
+		/**
+		 * Returns a method handle of the method {@code definePackage} of a class loader, with the parameters of
+		 * {@link ClassLoader#definePackage(String, String, String, String, String, String, String, URL)}; the method
+		 * handles are cached by class.
+		 *
+		 * @param classLoader the class loader
+		 * @return the method handle
+		 */
 		public MethodHandle getDefinePackageMethod(ClassLoader classLoader) {
 			return getMethod(
 				classLoader.getClass().getName() + "_" + "definePackage",
@@ -574,6 +807,14 @@ public class Classes implements MembersRetriever {
 			);
 		}
 
+		/**
+		 * Returns a method handle of the method that defines a class from a {@link ByteBuffer} in a class loader:
+		 * {@code defineClass(String, ByteBuffer, ProtectionDomain)} or, for a {@link MemoryClassLoader}, its internal
+		 * method that also keeps the byte code.
+		 *
+		 * @param classLoader the class loader
+		 * @return the method handle
+		 */
 		public MethodHandle getDefineClassMethod(ClassLoader classLoader) {
 			return getMethod(
 				Classes.getClassLoader(classLoader.getClass()) + "_" + classLoader + "_" +  "defineClass",
@@ -589,6 +830,12 @@ public class Classes implements MembersRetriever {
 			}
 		}
 
+		/**
+		 * Returns a method handle of the method {@code getClassLoadingLock} of a class loader.
+		 *
+		 * @param classLoader the class loader
+		 * @return the method handle
+		 */
 		public MethodHandle getGetClassLoadingLockMethod(ClassLoader classLoader) {
 			return getMethod(
 				Classes.getClassLoader(classLoader.getClass()) + "_" + classLoader + "_" +  "getClassLoadingLock",
@@ -635,6 +882,13 @@ public class Classes implements MembersRetriever {
 			return method;
 		}
 
+		/**
+		 * Returns the internal map of the packages defined in a class loader, by name. If the map is not found, it
+		 * throws an {@link Exception}, even though it does not declare it.
+		 *
+		 * @param classLoader the class loader
+		 * @return the map of the packages
+		 */
 		public Map<String, ?> retrieveLoadedPackages(ClassLoader classLoader) {
 			Map<String, ?> packages = classLoadersPackages.get(classLoader);
 			if (packages == null) {
@@ -653,6 +907,17 @@ public class Classes implements MembersRetriever {
 
 		}
 
+		/**
+		 * Loads the class described by a {@link JavaClass} in a class loader or, if it cannot be loaded, defines it
+		 * with its byte code, together with its package. A {@link MemoryClassLoader} receives the byte code and loads
+		 * the class.
+		 *
+		 * @param <T> the type of the class
+		 * @param javaClass the class to load or define
+		 * @param classLoader the class loader
+		 * @return the class
+		 * @throws ClassNotFoundException if the class cannot be loaded nor defined
+		 */
 		public <T> Class<T> loadOrDefineByJavaClass(
 			JavaClass javaClass,
 			ClassLoader classLoader
@@ -663,6 +928,19 @@ public class Classes implements MembersRetriever {
 		}
 
 
+		/**
+		 * Loads a class in a class loader or, if it cannot be loaded, defines it with its byte code taken from a
+		 * repository, together with its package: the classes that it needs and that are not found are defined in the
+		 * same way from the repository. A {@link MemoryClassLoader} receives all the byte codes of the repository and
+		 * loads the class.
+		 *
+		 * @param <T> the type of the class
+		 * @param className the name of the class
+		 * @param byteCodes the repository of the classes, by name
+		 * @param classLoader the class loader
+		 * @return the class
+		 * @throws ClassNotFoundException if the class, or a class that it needs, cannot be loaded nor defined
+		 */
 		public <T> Class<T> loadOrDefineByJavaClass(
 			String className,
 			Map<String, JavaClass> byteCodes,
@@ -683,6 +961,15 @@ public class Classes implements MembersRetriever {
 			}
 		}
 
+		/**
+		 * Loads the class of a byte code in a class loader or, if it cannot be loaded, defines it with the byte code,
+		 * together with its package. A {@link MemoryClassLoader} receives the byte code and loads the class.
+		 *
+		 * @param byteCode the byte code of the class
+		 * @param classLoader the class loader
+		 * @return the class
+		 * @throws ClassNotFoundException if the class cannot be loaded nor defined
+		 */
 		public Class<?> loadOrDefineByByteCode(ByteBuffer byteCode, ClassLoader classLoader) throws ClassNotFoundException {
 			Map<String, JavaClass> repository = new HashMap<>();
 			return JavaClass.extractByUsing(byteCode, javaClass -> {
@@ -691,6 +978,19 @@ public class Classes implements MembersRetriever {
 			});
 		}
 
+		/**
+		 * Loads a class in a class loader or, if it cannot be loaded, defines it with its byte code taken from a
+		 * repository, together with its package: the classes that it needs and that are not found are defined in the
+		 * same way from the repository. A {@link MemoryClassLoader} receives all the byte codes of the repository and
+		 * loads the class.
+		 *
+		 * @param <T> the type of the class
+		 * @param className the name of the class
+		 * @param repository the repository of the byte codes, by class name
+		 * @param classLoader the class loader
+		 * @return the class
+		 * @throws ClassNotFoundException if the class, or a class that it needs, cannot be loaded nor defined
+		 */
 		public <T> Class<T> loadOrDefineByByteCode(
 			String className,
 			Map<String, ByteBuffer> repository,
@@ -743,6 +1043,17 @@ public class Classes implements MembersRetriever {
 			}
 	    }
 
+		/**
+		 * Loads the class with the name of a given class in a class loader or, if it cannot be loaded, defines it with
+		 * the byte code of the given class, together with its package: the classes that it needs and that are not found
+		 * are loaded or defined in the same way from the class loader of the given class.
+		 *
+		 * @param <T> the type of the class
+		 * @param toLoad the class to load or define
+		 * @param classLoader the class loader
+		 * @return the class
+		 * @throws ClassNotFoundException if the class cannot be loaded nor defined
+		 */
 		public <T> Class<T> loadOrDefine(
 			Class<T> toLoad,
 			ClassLoader classLoader
@@ -787,6 +1098,16 @@ public class Classes implements MembersRetriever {
 			}
 	    }
 
+		/**
+		 * Defines the class described by a {@link JavaClass} in a class loader, together with its package, or loads it
+		 * if it is already defined there.
+		 *
+		 * @param <T> the type of the class
+		 * @param classLoader the class loader
+		 * @param javaClass the class to define
+		 * @return the class
+		 * @throws ReflectiveOperationException if the class cannot be defined
+		 */
 		public <T> Class<T> defineOrLoad(ClassLoader classLoader, JavaClass javaClass) throws ReflectiveOperationException {
 			String className = javaClass.getName();
 			Class<T> definedClass = defineOrLoad(classLoader, getDefineClassMethod(classLoader), className, javaClass.getByteCode());
@@ -857,6 +1178,13 @@ public class Classes implements MembersRetriever {
 		}
 
 
+		/**
+		 * Returns a package defined in a class loader or in one of its parents.
+		 *
+		 * @param classLoader the class loader
+		 * @param packageName the name of the package
+		 * @return the package, or {@code null} if it is not defined
+		 */
 		public Package retrieveLoadedPackage(ClassLoader classLoader, String packageName) {
 			Map<String, ?> packages = retrieveLoadedPackages(classLoader);
 			Object packageToFind = packages.get(packageName);
@@ -874,6 +1202,14 @@ public class Classes implements MembersRetriever {
 			}
 		}
 
+		/**
+		 * Returns the class loader, among a class loader and its parents, that loads a path, directly or through a
+		 * folder or an archive that contains it: if more than one does, the farthest one is returned.
+		 *
+		 * @param classLoader the class loader
+		 * @param path the path
+		 * @return the class loader that loads the path, or {@code null} if none does
+		 */
 		public ClassLoader getClassLoaderOfPath(ClassLoader classLoader, String path) {
 			FileSystemItem fIS = FileSystemItem.ofPath(path);
 			ClassLoader pathLoader = null;
@@ -891,6 +1227,13 @@ public class Classes implements MembersRetriever {
 			return pathLoader;
 		}
 
+		/**
+		 * Tells whether class paths can be added to a class loader or to one of its parents: it is possible for a
+		 * {@link URLClassLoader}, a builtin class loader and a {@link PathScannerClassLoader}.
+		 *
+		 * @param classLoader the class loader
+		 * @return {@code true} if class paths can be added
+		 */
 		public boolean isItPossibleToAddClassPaths(ClassLoader classLoader) {
 			if (classLoader != null) {
 				if (classLoader instanceof URLClassLoader || Driver.isBuiltinClassLoader(classLoader) || classLoader instanceof PathScannerClassLoader) {
@@ -903,14 +1246,44 @@ public class Classes implements MembersRetriever {
 			}
 		}
 
+		/**
+		 * Adds class paths to a class loader, as {@link #addClassPaths(ClassLoader, Predicate, Collection...)} does,
+		 * scanning again all the paths if the class loader is a {@link PathScannerClassLoader}.
+		 *
+		 * @param classLoader the class loader
+		 * @param classPaths the class paths
+		 * @return the class paths added
+		 */
 		public Collection<String> addClassPath(ClassLoader classLoader, String... classPaths) {
 			return addClassPaths(classLoader, Arrays.asList(classPaths));
 		}
 
+		/**
+		 * Adds class paths to a class loader, as {@link #addClassPaths(ClassLoader, Predicate, Collection...)} does.
+		 *
+		 * @param classLoader the class loader
+		 * @param checkForAddedClasses the predicate that selects the paths that a {@link PathScannerClassLoader} scans
+		 * again
+		 * @param classPaths the class paths
+		 * @return the class paths added
+		 */
 		public Collection<String> addClassPath(ClassLoader classLoader, Predicate<String> checkForAddedClasses, String... classPaths) {
 			return addClassPaths(classLoader, checkForAddedClasses, Arrays.asList(classPaths));
 		}
 
+		/**
+		 * Adds class paths to a class loader or, if it does not support them, to the nearest of its parents that does.
+		 * A {@link URLClassLoader} or a builtin class loader receives the URLs of the paths that it and its parents do
+		 * not already load; a {@link PathScannerClassLoader} scans the paths, as
+		 * {@link PathScannerClassLoader#scanPathsAndAddAllByteCodesFound(Collection, Predicate)} does.
+		 *
+		 * @param classLoader the class loader
+		 * @param checkForAddedClasses the predicate that selects the paths that a {@link PathScannerClassLoader} scans
+		 * again
+		 * @param classPathCollections the class paths
+		 * @return the class paths added
+		 * @throws UnsupportedException if neither the class loader nor its parents support the adding of class paths
+		 */
 		public Collection<String> addClassPaths(ClassLoader classLoader, Predicate<String> checkForAddedClasses, Collection<String>... classPathCollections) {
 			if (!(classLoader instanceof URLClassLoader || Driver.isBuiltinClassLoader(classLoader) || classLoader instanceof PathScannerClassLoader)) {
 				if (!isItPossibleToAddClassPaths(classLoader)) {
@@ -951,10 +1324,26 @@ public class Classes implements MembersRetriever {
 			});
 		}
 
+		/**
+		 * Adds class paths to a class loader, as {@link #addClassPaths(ClassLoader, Predicate, Collection...)} does,
+		 * scanning again all the paths if the class loader is a {@link PathScannerClassLoader}.
+		 *
+		 * @param classLoader the class loader
+		 * @param classPathCollections the class paths
+		 * @return the class paths added
+		 */
 		public Collection<String> addClassPaths(ClassLoader classLoader, Collection<String>... classPathCollections) {
 			return addClassPaths(classLoader, (path) -> true, classPathCollections);
 		}
 
+		/**
+		 * Returns the paths loaded by a class loader, without its parents: the paths scanned by a
+		 * {@link PathScannerClassLoader}, or the paths of the {@linkplain #getURLs(ClassLoader) URLs} of the other
+		 * class loaders.
+		 *
+		 * @param classLoader the class loader
+		 * @return the paths loaded by the class loader
+		 */
 		public Collection<String> getLoadedPaths(ClassLoader classLoader) {
 			Collection<String> paths = new LinkedHashSet<>();
 			if (classLoader instanceof PathScannerClassLoader) {
@@ -971,6 +1360,12 @@ public class Classes implements MembersRetriever {
 			return paths;
 		}
 
+		/**
+		 * Returns the paths loaded by a class loader and by its parents.
+		 *
+		 * @param classLoader the class loader
+		 * @return the paths loaded
+		 */
 		public Collection<String> getAllLoadedPaths(ClassLoader classLoader) {
 			Collection<String> paths = new LinkedHashSet<>();
 			while(classLoader != null) {
@@ -981,6 +1376,14 @@ public class Classes implements MembersRetriever {
 		}
 
 
+		/**
+		 * Returns the URLs from which a class loader loads the classes: the URLs of a {@link URLClassLoader}, the URLs
+		 * of the class path and of the modules in the file system of a builtin class loader, or the URLs of the paths
+		 * scanned by a {@link PathScannerClassLoader}.
+		 *
+		 * @param classLoader the class loader
+		 * @return the URLs, or {@code null} for the other kinds of class loaders
+		 */
 		public URL[] getURLs(ClassLoader classLoader) {
 			if (classLoader instanceof URLClassLoader) {
 				return ((URLClassLoader)classLoader).getURLs();
@@ -1030,10 +1433,20 @@ public class Classes implements MembersRetriever {
 		}
 
 
+		/**
+		 * Removes a class loader from the cache of the maps of the packages.
+		 *
+		 * @param classLoader the class loader
+		 */
 		public void unregister(ClassLoader classLoader) {
 			classLoadersPackages.remove(classLoader);
 		}
 
+		/**
+		 * Releases the caches of the component. The component supplied by
+		 * {@link org.burningwave.core.assembler.StaticComponentContainer#ClassLoaders} cannot be closed: in that case
+		 * it throws an {@link Exception}, even though it does not declare it.
+		 */
 		@Override
 		public void close() {
 			if (this != StaticComponentContainer.ClassLoaders) {
@@ -1047,25 +1460,50 @@ public class Classes implements MembersRetriever {
 			}
 		}
 
+		/**
+		 * Thrown when a class loader does not support an operation, such as the adding of class paths.
+		 */
 		public static class UnsupportedException extends RuntimeException {
 
 			private static final long serialVersionUID = 8964839983768809586L;
 
+			/**
+			 * Creates the exception with a message.
+			 *
+			 * @param s the message
+			 */
 			public UnsupportedException(String s) {
 				super(s);
 			}
 
+			/**
+			 * Creates the exception with a message and a cause.
+			 *
+			 * @param s the message
+			 * @param cause the cause
+			 */
 			public UnsupportedException(String s, Throwable cause) {
 				super(s, cause);
 			}
 		}
 
+		/**
+		 * A listener notified when the component changes the parent of a class loader.
+		 */
 		public static interface NotificationListenerOfParentsChange {
 
+			/**
+			 * Receives the notification of a change of the parent of a class loader.
+			 *
+			 * @param context the description of the change
+			 */
 			public void receive(ChangeParentsContext context);
 
 		}
 
+		/**
+		 * The description of a change of the parent of a class loader.
+		 */
 		public static class ChangeParentsContext extends org.burningwave.core.Context {
 
 			private enum Elements {
@@ -1080,14 +1518,32 @@ public class Classes implements MembersRetriever {
 				put(Elements.OLD_PARENT, oldParent);
 			}
 
+			/**
+			 * Returns the class loader whose parent has changed.
+			 *
+			 * @param <C> the type of the class loader
+			 * @return the class loader whose parent has changed
+			 */
 			public <C extends ClassLoader> C getTarget() {
 				return get(Elements.TARGET);
 			}
 
+			/**
+			 * Returns the new parent.
+			 *
+			 * @param <C> the type of the class loader
+			 * @return the new parent
+			 */
 			public <C extends ClassLoader> C getNewParent() {
 				return get(Elements.NEW_PARENT);
 			}
 
+			/**
+			 * Returns the previous parent.
+			 *
+			 * @param <C> the type of the class loader
+			 * @return the previous parent
+			 */
 			public <C extends ClassLoader> C getOldParent() {
 				return get(Elements.OLD_PARENT);
 			}

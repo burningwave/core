@@ -64,11 +64,23 @@ import org.burningwave.core.concurrent.QueuedTaskExecutor;
 import org.burningwave.core.io.ByteBufferInputStream;
 
 
+/**
+ * A class loader that defines classes from byte codes kept in memory: the byte codes added are defined when their
+ * classes are loaded, and the byte codes of the classes defined are kept, so that the class loader supplies them also
+ * as resources.
+ * <p>
+ * The objects that use the class loader can register themselves as its clients: the class loader is closed only when it
+ * has no clients, and it can be closed automatically when the last client unregisters itself. A memory class loader
+ * that has another memory class loader as parent is registered as a client of it.
+ */
 @SuppressWarnings("unchecked")
 public class MemoryClassLoader extends ClassLoader implements Component, org.burningwave.core.classes.Classes.Loaders.NotificationListenerOfParentsChange {
 	Map<String, ByteBuffer> notLoadedByteCodes;
 	Map<String, ByteBuffer> loadedByteCodes;
 	Map<Object, Object> clients;
+	/**
+	 * Tells whether the class loader has been closed.
+	 */
 	protected boolean isClosed;
 	private boolean markedAsCloseable;
 	String instanceId;
@@ -79,6 +91,12 @@ public class MemoryClassLoader extends ClassLoader implements Component, org.bur
         ClassLoader.registerAsParallelCapable();
     }
 
+	/**
+	 * Creates a class loader: if the parent is a memory class loader, the new class loader is registered as a client of
+	 * it.
+	 *
+	 * @param parentClassLoader the parent class loader
+	 */
 	protected MemoryClassLoader(
 		ClassLoader parentClassLoader
 	) {
@@ -100,15 +118,34 @@ public class MemoryClassLoader extends ClassLoader implements Component, org.bur
 		this.allParents = allParents.toArray(new ClassLoader[allParents.size()]);
 	}
 
+	/**
+	 * Updates the list of the parents of this class loader, which it uses to find the resources, when the parent of a
+	 * class loader changes.
+	 *
+	 * @param context the description of the change
+	 */
 	@Override
 	public void receive(ChangeParentsContext context) {
 		computeAllParents();
 	}
 
+	/**
+	 * Creates a class loader.
+	 *
+	 * @param parentClassLoader the parent class loader
+	 * @return the new class loader
+	 */
 	public static MemoryClassLoader create(ClassLoader parentClassLoader) {
 		return new MemoryClassLoader(parentClassLoader);
 	}
 
+	/**
+	 * Adds the byte code of a class, which is defined when the class is loaded. After the class loader has been closed,
+	 * the call is ignored and a warning is logged.
+	 *
+	 * @param className the name of the class
+	 * @param byteCode the byte code of the class
+	 */
 	public void addByteCode(String className, ByteBuffer byteCode) {
     	try {
 			addByteCode0(className, byteCode);
@@ -125,6 +162,12 @@ public class MemoryClassLoader extends ClassLoader implements Component, org.bur
 		notLoadedByteCodes.put(className, byteCode);
 	}
 
+    /**
+     * Returns the byte code of a class that has been added and not yet loaded.
+     *
+     * @param className the name of the class
+     * @return an entry with the name and the byte code of the class, or {@code null} if there is no such byte code
+     */
     public Map.Entry<String, ByteBuffer> getNotLoadedByteCode(String className) {
     	try {
         	for (Map.Entry<String, ByteBuffer> entry : notLoadedByteCodes.entrySet()){
@@ -142,6 +185,12 @@ public class MemoryClassLoader extends ClassLoader implements Component, org.bur
     	return null;
     }
 
+    /**
+     * Returns the byte code of a class, whether it has already been loaded or not.
+     *
+     * @param className the name of the class
+     * @return the byte code of the class, or {@code null} if the class loader does not have it
+     */
     public ByteBuffer getByteCodeOf(String className) {
     	try {
     		return Optional.ofNullable(notLoadedByteCodes.get(className)).orElseGet(() -> Optional.ofNullable(loadedByteCodes.get(className)).orElseGet(() -> null));
@@ -172,6 +221,11 @@ public class MemoryClassLoader extends ClassLoader implements Component, org.bur
 
     }
 
+    /**
+     * Adds the byte codes of some classes, which are defined when the classes are loaded.
+     *
+     * @param classes the entries with the names and the byte codes of the classes
+     */
     public void addByteCodes(Collection<Entry<String, ByteBuffer>> classes) {
     	try {
     		for (Map.Entry<String, ByteBuffer> clazz : classes) {
@@ -188,6 +242,11 @@ public class MemoryClassLoader extends ClassLoader implements Component, org.bur
     	}
 	}
 
+	/**
+	 * Adds the byte codes of some classes, which are defined when the classes are loaded.
+	 *
+	 * @param classes the entries with the names and the byte codes of the classes
+	 */
 	public void addByteCodes(Entry<String, ByteBuffer>... classes) {
 		try {
     		for (Map.Entry<String, ByteBuffer> clazz : classes) {
@@ -204,10 +263,32 @@ public class MemoryClassLoader extends ClassLoader implements Component, org.bur
     	}
 	}
 
+	/**
+	 * Tells whether a package has been defined in this class loader or in one of its parents.
+	 *
+	 * @param packageName the name of the package
+	 * @return {@code true} if the package has been defined, or if its name is empty
+	 */
 	public boolean hasPackageBeenDefined(String packageName) {
 		return Strings.isEmpty(packageName) || ClassLoaders.retrieveLoadedPackage(this, packageName) != null;
 	}
 
+    /**
+     * Defines a package as
+     * {@link ClassLoader#definePackage(String, String, String, String, String, String, String, URL)} does, but if the
+     * package is already defined it returns it instead of throwing an exception.
+     *
+     * @param packageName the name of the package
+     * @param specTitle the title of the specification
+     * @param specVersion the version of the specification
+     * @param specVendor the vendor of the specification
+     * @param implTitle the title of the implementation
+     * @param implVersion the version of the implementation
+     * @param implVendor the vendor of the implementation
+     * @param sealBase the URL to which the package is sealed, or {@code null}
+     * @return the package, or {@code null} if the name of the package is empty
+     * @throws IllegalArgumentException never, even though it is declared: an existing package is returned
+     */
     @Override
     protected Package definePackage(String packageName, String specTitle,
 		String specVersion, String specVendor, String implTitle,
@@ -241,6 +322,16 @@ public class MemoryClassLoader extends ClassLoader implements Component, org.bur
 		}
 	}
 
+    /**
+     * Loads a class as {@link ClassLoader#loadClass(String, boolean)} does, then discards the byte code of the class
+     * from the ones not yet loaded. If a class of a {@code java.} package cannot be loaded in this way, it is taken
+     * from the class loader of this class.
+     *
+     * @param className the name of the class
+     * @param resolve {@code true} to resolve the class
+     * @return the class
+     * @throws ClassNotFoundException if the class is not found
+     */
     @Override
     protected Class<?> loadClass(String className, boolean resolve) throws ClassNotFoundException {
     	Class<?> cls = null;
@@ -262,19 +353,50 @@ public class MemoryClassLoader extends ClassLoader implements Component, org.bur
     }
 
 
+    /**
+     * Loads the class with the name of a given class or, if it cannot be loaded, defines it in this class loader with
+     * the byte code of the given class, as {@link Classes.Loaders#loadOrDefine(Class, ClassLoader)} does.
+     *
+     * @param toLoad the class to load or define
+     * @return the class loaded or defined
+     * @throws ClassNotFoundException if the class cannot be loaded or defined
+     */
     public Class<?> loadOrDefineClass(Class<?> toLoad) throws ClassNotFoundException {
     	return ClassLoaders.loadOrDefine(toLoad, this);
     }
 
+    /**
+     * Adds the byte code of a class and loads the class, as
+     * {@link Classes.Loaders#loadOrDefineByJavaClass(JavaClass, ClassLoader)} does.
+     *
+     * @param toLoad the class to load or define
+     * @return the class loaded or defined
+     * @throws ClassNotFoundException if the class cannot be loaded or defined
+     */
     public Class<?> loadOrDefineClass(JavaClass toLoad) throws ClassNotFoundException {
     	return ClassLoaders.loadOrDefineByJavaClass(toLoad, this);
     }
 
+    /**
+     * Adds the byte code of a class and loads the class, as
+     * {@link Classes.Loaders#loadOrDefineByByteCode(ByteBuffer, ClassLoader)} does.
+     *
+     * @param byteCode the byte code of the class
+     * @return the class loaded or defined
+     * @throws ClassNotFoundException if the class cannot be loaded or defined
+     */
     public Class<?> loadOrDefineClass(ByteBuffer byteCode) throws ClassNotFoundException {
     	return ClassLoaders.loadOrDefineByByteCode(byteCode, this);
     }
 
 
+    /**
+     * Returns a stream that reads a resource found in the parents of this class loader or, for a class file not found
+     * there, the byte code of the class kept by this class loader.
+     *
+     * @param name the name of the resource
+     * @return a stream that reads the resource, or {@code null} if it is not found
+     */
     @Override
     public InputStream getResourceAsStream(String name) {
     	InputStream inputStream = Resources.getAsInputStream(name, allParents).getValue();
@@ -284,6 +406,13 @@ public class MemoryClassLoader extends ClassLoader implements Component, org.bur
     	return inputStream;
     }
 
+	/**
+	 * Returns a stream that reads the byte code of a class kept by this class loader, whether it has already been
+	 * loaded or not.
+	 *
+	 * @param classRelativePath the relative path of the class file, such as {@code org/example/Service.class}
+	 * @return a stream that reads the byte code, or {@code null} if the class loader does not have it
+	 */
 	protected InputStream getByteCodeAsInputStream(String classRelativePath) {
 		if (classRelativePath.endsWith(".class")) {
 			ByteBuffer byteCode = getByteCode(classRelativePath);
@@ -315,6 +444,12 @@ public class MemoryClassLoader extends ClassLoader implements Component, org.bur
 	}
 
 
+    /**
+     * Keeps the byte code of a class that has been defined.
+     *
+     * @param className the name of the class
+     * @param byteCode the byte code of the class
+     */
     protected void addLoadedByteCode(String className, ByteBuffer byteCode) {
     	try {
     		loadedByteCodes.put(className, byteCode);
@@ -328,6 +463,14 @@ public class MemoryClassLoader extends ClassLoader implements Component, org.bur
     }
 
 
+    /**
+     * Defines a class with its byte code added to this class loader, and defines its package if needed. If the class
+     * cannot be defined because one of the classes it needs is not found, its byte code is discarded.
+     *
+     * @param className the name of the class
+     * @return the class
+     * @throws ClassNotFoundException if this class loader does not have the byte code of the class
+     */
 	@Override
     protected Class<?> findClass(String className) throws ClassNotFoundException {
 		Class<?> cls = null;
@@ -376,6 +519,12 @@ public class MemoryClassLoader extends ClassLoader implements Component, org.bur
 		}
 	}
 
+	/**
+	 * Logs a warning about a class.
+	 *
+	 * @param className the name of the class
+	 * @param message the message to log
+	 */
 	protected void logWarn(String className, String message) {
 		ManagedLoggerRepository.logWarn(getClass()::getName, message);
 	}
@@ -389,6 +538,11 @@ public class MemoryClassLoader extends ClassLoader implements Component, org.bur
 		}
 	}
 
+	/**
+	 * Discards the byte code of a class that has been added and not yet loaded.
+	 *
+	 * @param className the name of the class
+	 */
 	public void removeNotLoadedBytecode(String className) {
 		try {
 			notLoadedByteCodes.remove(className);
@@ -410,6 +564,12 @@ public class MemoryClassLoader extends ClassLoader implements Component, org.bur
 		return loadedByteCodes;
 	}
 
+	/**
+	 * Loads all the classes whose byte codes have been added and not yet loaded: a warning is logged for each class
+	 * that cannot be loaded.
+	 *
+	 * @return the classes loaded
+	 */
 	public Collection<Class<?>> forceBytecodesLoading() {
 		Collection<Class<?>> loadedClasses = new HashSet<>();
 		for (Map.Entry<String, ByteBuffer> entry : new HashMap<>(notLoadedByteCodes).entrySet()){
@@ -422,6 +582,12 @@ public class MemoryClassLoader extends ClassLoader implements Component, org.bur
 		return loadedClasses;
 	}
 
+	/**
+	 * Discards all the byte codes kept by this class loader: they are replaced by empty collections, and the old ones
+	 * are cleared in background.
+	 *
+	 * @return the task that clears the old collections
+	 */
 	@Override
 	public QueuedTaskExecutor.Task clearInBackground() {
 		Map<String, ByteBuffer> notLoadedByteCodes = this.notLoadedByteCodes;
@@ -434,6 +600,9 @@ public class MemoryClassLoader extends ClassLoader implements Component, org.bur
 		}, Thread.MIN_PRIORITY).submit();
 	}
 
+	/**
+	 * Removes this class loader from the registries and from the caches of the library.
+	 */
 	protected void unregister() {
 		ClassLoaders.unregister(this);
 		ClassLoaders.unregisterNotificationListenerOfParentsChange(this);
@@ -447,6 +616,12 @@ public class MemoryClassLoader extends ClassLoader implements Component, org.bur
 		Cache.uniqueKeyForExecutableAndMethodHandle.remove(this, true);
 	}
 
+	/**
+	 * Registers a client of this class loader, which is not closed as long as it has clients.
+	 *
+	 * @param client the client
+	 * @throws IllegalStateException if the class loader has been closed
+	 */
 	public void register(Object client) {
 		Map<Object, Object> clients = this.clients;
 		if (!Synchronizer.execute(getOperationId("handleClients"), () -> {
@@ -462,14 +637,39 @@ public class MemoryClassLoader extends ClassLoader implements Component, org.bur
 		}
 	}
 
+	/**
+	 * Unregisters a client of this class loader: if it was the last client and the class loader has been marked as
+	 * closeable, the class loader is closed.
+	 *
+	 * @param client the client
+	 * @return {@code true} if the class loader is closed
+	 */
 	public boolean unregister(Object client) {
 		return unregister(client, false, false);
 	}
 
+	/**
+	 * Unregisters a client of this class loader: if it was the last client and the closing is requested, or the class
+	 * loader has been marked as closeable, the class loader is closed.
+	 *
+	 * @param client the client
+	 * @param close {@code true} to close the class loader if it has no more clients
+	 * @return {@code true} if the class loader is closed
+	 */
 	public boolean unregister(Object client, boolean close) {
 		return unregister(client, close, false);
 	}
 
+	/**
+	 * Unregisters a client of this class loader, optionally marking the class loader as closeable, so that it is closed
+	 * when its last client unregisters itself: if it was the last client and the closing is requested, or the class
+	 * loader has been marked as closeable, the class loader is closed.
+	 *
+	 * @param client the client
+	 * @param close {@code true} to close the class loader if it has no more clients
+	 * @param markAsCloseable {@code true} to mark the class loader as closeable
+	 * @return {@code true} if the class loader is closed
+	 */
 	public boolean unregister(Object client, boolean close, boolean markAsCloseable) {
 		if (markAsCloseable) {
 			markedAsCloseable = markAsCloseable;
@@ -487,11 +687,22 @@ public class MemoryClassLoader extends ClassLoader implements Component, org.bur
 		});
 	}
 
+	/**
+	 * Closes the class loader if it has no clients: otherwise it logs a warning and tries again in background. When it
+	 * is closed, the class loader unregisters itself from its parent, if it is a memory class loader, discards its byte
+	 * codes and the list of the classes it has loaded, and removes itself from the registries and from the caches of
+	 * the library.
+	 */
 	@Override
 	public void close() {
 		closeResources();
 	}
 
+	/**
+	 * Releases the resources of the class loader, as described in {@link #close()}.
+	 *
+	 * @return the task that releases the resources
+	 */
 	protected QueuedTaskExecutor.Task closeResources() {
 		return closeResources(MemoryClassLoader.class.getName() + "@" + System.identityHashCode(this), () -> isClosed, task -> {
 			if (!Synchronizer.execute(getOperationId("handleClients"), () -> {
@@ -526,6 +737,10 @@ public class MemoryClassLoader extends ClassLoader implements Component, org.bur
 		});
 	}
 
+	/**
+	 * Helps to find the memory class loaders that are not closed: once enabled, it records where each memory class
+	 * loader created afterwards is created and where each of its clients is registered.
+	 */
 	public static class DebugSupport implements Closeable {
 		private static Map<MemoryClassLoader, DebugSupport> INSTANCES;
 		private static boolean enabled;
@@ -562,6 +777,9 @@ public class MemoryClassLoader extends ClassLoader implements Component, org.bur
 			return enabled;
 		}
 
+		/**
+		 * Enables the recording for the memory class loaders created afterwards.
+		 */
 		public final static void enable() {
 			enabled = true;
 		}
@@ -606,6 +824,10 @@ public class MemoryClassLoader extends ClassLoader implements Component, org.bur
 			);
 		}
 
+		/**
+		 * Logs, for each memory class loader recorded, whether it is closed, where it was created and where its clients
+		 * were registered.
+		 */
 		public final static void logAllInstancesInfo() {
 			if (INSTANCES != null && INSTANCES.size() > 0) {
 				ManagedLoggerRepository.logInfo(
@@ -616,6 +838,9 @@ public class MemoryClassLoader extends ClassLoader implements Component, org.bur
 			}
 		}
 
+		/**
+		 * Releases the information recorded for a class loader.
+		 */
 		@Override
 		public void close() {
 			creationStack.clear();

@@ -43,6 +43,11 @@ import java.util.stream.Stream;
 
 import org.burningwave.core.function.TriConsumer;
 
+/**
+ * Exports and opens the packages of the modules of the boot layer to other modules, by changing the internal state of
+ * the modules, so that they are accessible also through reflection. It works from Java 9: the component is supplied by
+ * {@link org.burningwave.core.assembler.StaticComponentContainer#Modules}, which is {@code null} on Java 8.
+ */
 @SuppressWarnings("unchecked")
 public class Modules {
 	private Class<?> moduleClass;
@@ -77,10 +82,19 @@ public class Modules {
 		}
 	}
 
+	/**
+	 * Creates the component. Usually it is not called directly: the component is supplied by
+	 * {@link org.burningwave.core.assembler.StaticComponentContainer#Modules}.
+	 *
+	 * @return the new component
+	 */
 	public static Modules create() {
 		return new Modules();
 	}
 
+	/**
+	 * Exports and opens all the packages of all the modules of the boot layer to all the modules.
+	 */
 	public void exportAllToAll() {
 		try {
 			nameToModule.forEach((name, module) -> {
@@ -95,16 +109,37 @@ public class Modules {
 	}
 
 
+	/**
+	 * Exports and opens all the packages of a module to all the unnamed modules.
+	 *
+	 * @param name the name of the module
+	 * @throws NotFoundException if the boot layer has no module with that name
+	 */
 	public void exportToAllUnnamed(String name) {
 		exportTo(name, this::exportToAllUnnamed);
 	}
 
 
+	/**
+	 * Exports and opens all the packages of a module to all the modules.
+	 *
+	 * @param name the name of the module
+	 * @throws NotFoundException if the boot layer has no module with that name
+	 */
 	public void exportToAll(String name) {
 		exportTo(name, this::exportToAll);
 	}
 
 
+	/**
+	 * Exports and opens some packages of a module to another module.
+	 *
+	 * @param moduleFromName the name of the module that contains the packages
+	 * @param moduleToName the name of the module to which the packages are exported
+	 * @param packageNames the names of the packages
+	 * @throws NotFoundException if the boot layer has no module with one of the given names
+	 * @throws PackageNotFoundException if a package is not in the module
+	 */
 	public void exportPackage(String moduleFromName, String moduleToName, String... packageNames) {
 		Object moduleFrom = checkAndGetModule(moduleFromName);
 		Object moduleTo = checkAndGetModule(moduleToName);
@@ -112,18 +147,41 @@ public class Modules {
 	}
 
 
+	/**
+	 * Exports and opens some packages of a module to all the modules.
+	 *
+	 * @param moduleFromName the name of the module that contains the packages
+	 * @param packageNames the names of the packages
+	 * @throws NotFoundException if the boot layer has no module with that name
+	 * @throws PackageNotFoundException if a package is not in the module
+	 */
 	public void exportPackageToAll(String moduleFromName, String... packageNames) {
 		Object moduleFrom = checkAndGetModule(moduleFromName);
 		exportPackage(moduleFrom, everyOneSet.iterator().next(), packageNames);
 	}
 
 
+	/**
+	 * Exports and opens some packages of a module to all the unnamed modules.
+	 *
+	 * @param moduleFromName the name of the module that contains the packages
+	 * @param packageNames the names of the packages
+	 * @throws NotFoundException if the boot layer has no module with that name
+	 * @throws PackageNotFoundException if a package is not in the module
+	 */
 	public void exportPackageToAllUnnamed(String moduleFromName, String... packageNames) {
 		Object moduleFrom = checkAndGetModule(moduleFromName);
 		exportPackage(moduleFrom, allUnnamedSet.iterator().next(), packageNames);
 	}
 
 
+	/**
+	 * Exports and opens all the packages of a module to another module.
+	 *
+	 * @param moduleFromName the name of the module that contains the packages
+	 * @param moduleToName the name of the module to which the packages are exported
+	 * @throws NotFoundException if the boot layer has no module with one of the given names
+	 */
 	public void export(String moduleFromName, String moduleToName) {
 		try {
 			Object moduleFrom = checkAndGetModule(moduleFromName);
@@ -220,20 +278,36 @@ public class Modules {
 	}
 
 
+	/**
+	 * Thrown when the boot layer has no module with a given name.
+	 */
 	public static class NotFoundException extends RuntimeException {
 
 		private static final long serialVersionUID = 3095842376538548262L;
 
+		/**
+		 * Creates the exception with a message.
+		 *
+		 * @param message the message
+		 */
 		public NotFoundException(String message) {
 	        super(message);
 	    }
 
 	}
 
+	/**
+	 * Thrown when a module does not contain a given package.
+	 */
 	public static class PackageNotFoundException extends RuntimeException {
 
 		private static final long serialVersionUID = 7545728769111299062L;
 
+		/**
+		 * Creates the exception with a message.
+		 *
+		 * @param message the message
+		 */
 		public PackageNotFoundException(String message) {
 	        super(message);
 	    }

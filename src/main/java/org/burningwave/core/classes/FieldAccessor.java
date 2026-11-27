@@ -49,9 +49,26 @@ import org.burningwave.core.Component;
 import org.burningwave.core.function.ThrowingBiFunction;
 import org.burningwave.core.function.ThrowingFunction;
 
+/**
+ * Gets and sets the properties of objects through a path, such as {@code "data.items[1].name"}. The segments of the
+ * path are separated by dots: each one is the name of a property, optionally followed by one or more indexes in square
+ * brackets, which select an element of an array or of a list by position, a value of a map by key, or an element of
+ * another collection by its position in the iteration order.
+ * <p>
+ * Each property is accessed in two ways, which the subclasses try in different orders: through the field and through
+ * its getter and setter methods. The accessors are supplied by
+ * {@link org.burningwave.core.assembler.StaticComponentContainer#ByFieldOrByMethodPropertyAccessor} and
+ * {@link org.burningwave.core.assembler.StaticComponentContainer#ByMethodOrByFieldPropertyAccessor}.
+ */
 @SuppressWarnings("unchecked")
 public abstract class FieldAccessor implements Component {
+	/**
+	 * The regular expression that splits a segment of a path into the name of the property and its indexes.
+	 */
 	public final static String REG_EXP_FOR_SIMPLE_FIELDS = "([a-zA-Z\\$\\_\\-0-9]*)(\\[*.*)";
+	/**
+	 * The regular expression that finds the indexes, in square brackets, of a segment of a path.
+	 */
 	public final static String REG_EXP_FOR_INDEXES_OF_INDEXED_FIELDS = "\\[(.*?)\\]";
 
 	private List<ThrowingBiFunction<Object, String, Object, Throwable>> fieldRetrievers;
@@ -70,6 +87,17 @@ public abstract class FieldAccessor implements Component {
 
 	abstract List<ThrowingBiFunction<Object, String, Object, Throwable>> getFieldRetrievers();
 
+	/**
+	 * Returns the value of the property with the given path. For each segment, if the first way of access fails or
+	 * returns {@code null}, the second one is tried; if both fail, the exception of the first one is thrown, even
+	 * though it is not declared.
+	 *
+	 * @param <T> the type of the value
+	 * @param obj the object from which the path starts
+	 * @param path the path of the property
+	 * @return the value of the property
+	 * @throws IllegalArgumentException if the path is {@code null}
+	 */
 	public <T> T get(Object obj, String path) {
 		if (path == null) {
 			throw new IllegalArgumentException("Field path cannot be null");
@@ -123,6 +151,16 @@ public abstract class FieldAccessor implements Component {
 		}
 	}
 
+	/**
+	 * Sets the value of the property with the given path: the object that has the property is obtained with
+	 * {@link #get(Object, String)}, then the property is set in the first way of access that succeeds; if both fail,
+	 * the exception of the first one is thrown, even though it is not declared. A blank path is ignored.
+	 *
+	 * @param obj the object from which the path starts
+	 * @param path the path of the property
+	 * @param value the value to set
+	 * @throws IllegalArgumentException if the path is {@code null}
+	 */
 	public void set(Object obj, String path, Object value) {
 		if (path == null) {
 			throw new IllegalArgumentException("Field path cannot be null");
@@ -296,12 +334,21 @@ public abstract class FieldAccessor implements Component {
 		return Boolean.TRUE;
 	}
 
+	/**
+	 * An accessor that accesses the fields first and then, if that fails, calls the getter and setter methods.
+	 */
 	public static class ByFieldOrByMethod extends FieldAccessor {
 
 		private ByFieldOrByMethod() {
 			super();
 		}
 
+		/**
+		 * Creates the accessor. Usually it is not called directly: the accessor is supplied by
+		 * {@link org.burningwave.core.assembler.StaticComponentContainer#ByFieldOrByMethodPropertyAccessor}.
+		 *
+		 * @return the new accessor
+		 */
 		public static ByFieldOrByMethod create() {
 			return new ByFieldOrByMethod();
 		}
@@ -324,12 +371,21 @@ public abstract class FieldAccessor implements Component {
 	}
 
 
+	/**
+	 * An accessor that calls the getter and setter methods first and then, if that fails, accesses the fields.
+	 */
 	public static class ByMethodOrByField extends FieldAccessor {
 
 		private ByMethodOrByField() {
 			super();
 		}
 
+		/**
+		 * Creates the accessor. Usually it is not called directly: the accessor is supplied by
+		 * {@link org.burningwave.core.assembler.StaticComponentContainer#ByMethodOrByFieldPropertyAccessor}.
+		 *
+		 * @return the new accessor
+		 */
 		public static ByMethodOrByField create() {
 			return new ByMethodOrByField();
 		}

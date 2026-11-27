@@ -206,14 +206,28 @@ public interface ClassPathScanner<I, R extends SearchResult<I>> {
 		}
 
 		/**
-		 * {@inheritDoc}
+		 * Scans the paths of the {@link Configuration.Key#DEFAULT_SEARCH_CONFIG_PATHS default group} for all the
+		 * classes.
+		 *
+		 * @return the search result, which must be closed when it is no longer needed
 		 */
 		public R find() {
 			return findBy(SearchConfig.create());
 		}
 
 		/**
-		 * {@inheritDoc}
+		 * Scans the paths set in the search configuration, or the ones of the
+		 * {@link Configuration.Key#DEFAULT_SEARCH_CONFIG_PATHS default group} if it has none, for the classes that
+		 * match its {@link ClassCriteria}. The classes that cannot be loaded are skipped and listed by
+		 * {@link SearchResult#getSkippedClassNames()}.
+		 * <p>
+		 * By default the search runs in the calling thread and this method returns when it ends: if the configuration
+		 * sets {@link SearchConfig#waitForSearchEnding(boolean) waitForSearchEnding(false)}, the search runs in a
+		 * background task and this method returns immediately.
+		 *
+		 * @param input the search configuration: the scanner works on a copy of it, so it can be reused for other
+		 * searches
+		 * @return the search result, which must be closed when it is no longer needed
 		 */
 		public R findBy(SearchConfig input) {
 			SearchConfig searchConfig = input.isInitialized() ? input : input.createCopy();
