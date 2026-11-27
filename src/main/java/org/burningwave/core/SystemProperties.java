@@ -32,6 +32,11 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
 
+/**
+ * A copy of the system properties of the JVM, which can be refreshed: the values set through it are also set in the
+ * system properties. The instance is supplied by
+ * {@link org.burningwave.core.assembler.StaticComponentContainer#SystemProperties}.
+ */
 public class SystemProperties {
 	Map<String, String> systemProperties;
 
@@ -40,19 +45,44 @@ public class SystemProperties {
 		refresh();
 	}
 
+	/**
+	 * Returns the instance.
+	 *
+	 * @return the instance
+	 */
 	public final static SystemProperties getInstance() {
 		return Holder.getSystemPropertiesInstance();
 	}
 
+	/**
+	 * Returns the value of a property in the copy.
+	 *
+	 * @param key the key of the property
+	 * @return the value, or {@code null} if the copy does not contain the property
+	 */
 	public String get(String key) {
 		return systemProperties.get(key);
 	}
 
+	/**
+	 * Returns the value of a property in the copy, or a default value.
+	 *
+	 * @param key the key of the property
+	 * @param defaultValue the value returned if the copy does not contain the property
+	 * @return the value, or the default value
+	 */
 	public String get(String key, String defaultValue) {
 		String value = systemProperties.get(key);
 		return value != null ? value : defaultValue;
 	}
 
+	/**
+	 * Sets a property in the system properties and in the copy.
+	 *
+	 * @param key the key of the property
+	 * @param value the value of the property
+	 * @return the previous value in the copy, or {@code null}
+	 */
 	public String put(String key, String value) {
 		java.util.Properties properties;
 		synchronized (properties = System.getProperties()) {
@@ -61,6 +91,11 @@ public class SystemProperties {
 		return systemProperties.put(key, value);
 	}
 
+	/**
+	 * Reloads the copy from the system properties.
+	 *
+	 * @return this instance
+	 */
 	public SystemProperties refresh() {
 		java.util.Properties properties;
 		synchronized (properties = System.getProperties()) {
@@ -72,6 +107,11 @@ public class SystemProperties {
 		return this;
 	}
 
+	/**
+	 * Performs an action on each property of the copy.
+	 *
+	 * @param consumer the action, which receives the key and the value of the property
+	 */
 	public void forEach(BiConsumer<String, String> consumer) {
 		for (Map.Entry<String, String> entry : systemProperties.entrySet()) {
 			consumer.accept(entry.getKey(), entry.getValue());

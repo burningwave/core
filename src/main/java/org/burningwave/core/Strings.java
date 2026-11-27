@@ -47,22 +47,50 @@ import java.util.stream.Collectors;
 import org.burningwave.core.assembler.StaticComponentContainer;
 import org.burningwave.core.function.Executor;
 
+/**
+ * Utility methods for strings, such as replacing the {@code {}} placeholders of a message with values. The component is
+ * supplied by {@link org.burningwave.core.assembler.StaticComponentContainer#Strings}.
+ */
 public class Strings {
 
+	/**
+	 * The pattern that finds the placeholders such as {@code ${name}}: its first group is the name of the placeholder.
+	 */
 	public final Pattern PLACE_HOLDER_NAME_EXTRACTOR_PATTERN = Pattern.compile("\\$\\{([\\w\\d\\.\\:\\-]*)\\}");
+	/**
+	 * The pattern that finds the placeholders such as {@code ${name}}: its first group is the whole placeholder.
+	 */
 	public final Pattern PLACE_HOLDER_EXTRACTOR_PATTERN = Pattern.compile("(\\$\\{[\\w\\d\\.\\:\\-]*\\})");
 
 	private Strings() {}
 
+	/**
+	 * Creates the component. Usually it is not called directly: the component is supplied by
+	 * {@link org.burningwave.core.assembler.StaticComponentContainer#Strings}.
+	 *
+	 * @return the new component
+	 */
 	public static Strings create() {
 		return new Strings();
 	}
 
+	/**
+	 * Returns a string with its first character in upper case.
+	 *
+	 * @param value the string, which must not be empty
+	 * @return the string with the first character in upper case
+	 */
 	public String capitalizeFirstCharacter(String value) {
 		return Character.toString(value.charAt(0)).toUpperCase()
 		+ value.substring(1, value.length());
 	}
 
+	/**
+	 * Tells whether a string is {@code null}, empty or made only of white spaces.
+	 *
+	 * @param str the string
+	 * @return {@code true} if the string is blank
+	 */
 	public boolean isBlank(String str) {
 		int strLen;
 		if ((str == null) || ((strLen = str.length()) == 0)) {
@@ -76,20 +104,45 @@ public class Strings {
 		return true;
 	}
 
+	/**
+	 * Tells whether a string contains characters other than white spaces.
+	 *
+	 * @param str the string
+	 * @return {@code true} if the string is not blank
+	 */
 	public boolean isNotBlank(String str) {
 		return (!(isBlank(str)));
 	}
 
 
+	/**
+	 * Tells whether a string is {@code null} or empty.
+	 *
+	 * @param str the string
+	 * @return {@code true} if the string is empty
+	 */
 	public boolean isEmpty(String str) {
 		return ((str == null) || (str.length() == 0));
 	}
 
+	/**
+	 * Tells whether a string is neither {@code null} nor empty.
+	 *
+	 * @param str the string
+	 * @return {@code true} if the string is not empty
+	 */
 	public boolean isNotEmpty(String str) {
 		return (!(isEmpty(str)));
 	}
 
 
+	/**
+	 * Tells whether a string contains a character.
+	 *
+	 * @param str the string, which can be {@code null}
+	 * @param searchChar the character
+	 * @return {@code true} if the string contains the character
+	 */
 	public boolean contains(String str, char searchChar) {
 		if (isEmpty(str)) {
 			return false;
@@ -98,6 +151,13 @@ public class Strings {
 	}
 
 
+	/**
+	 * Removes some characters from the start and from the end of a string.
+	 *
+	 * @param str the string, which can be {@code null}
+	 * @param stripChars the characters to remove, or {@code null} to remove the white spaces
+	 * @return the stripped string
+	 */
 	public String strip(String str, String stripChars) {
 		if (isEmpty(str)) {
 			return str;
@@ -107,6 +167,13 @@ public class Strings {
 	}
 
 
+	/**
+	 * Removes some characters from the start of a string.
+	 *
+	 * @param str the string, which can be {@code null}
+	 * @param stripChars the characters to remove, or {@code null} to remove the white spaces
+	 * @return the stripped string
+	 */
 	public String stripStart(String str, String stripChars) {
 		int strLen;
 		if ((str == null) || ((strLen = str.length()) == 0)) {
@@ -128,6 +195,13 @@ public class Strings {
 		return str.substring(start);
 	}
 
+	/**
+	 * Removes some characters from the end of a string.
+	 *
+	 * @param str the string, which can be {@code null}
+	 * @param stripChars the characters to remove, or {@code null} to remove the white spaces
+	 * @return the stripped string
+	 */
 	public String stripEnd(String str, String stripChars) {
 		int end;
 		if ((str == null) || ((end = str.length()) == 0)) {
@@ -147,10 +221,25 @@ public class Strings {
 		}
 		return str.substring(0, end);
 	}
+	/**
+	 * Returns a string with its first character in lower case.
+	 *
+	 * @param string the string, which must not be empty
+	 * @return the string with the first character in lower case
+	 */
 	public String lowerCaseFirstCharacter(String string) {
 		return Character.toLowerCase(string.charAt(0)) + string.substring(1);
 	}
 
+	/**
+	 * Replaces in a text all the occurrences of the keys of a map, such as the placeholders like {@code ${name}}, with
+	 * their values: the keys are used as regular expressions in which the dollars and the braces are literal
+	 * characters, and the values as replacement strings, as {@link String#replaceAll(String, String)} does.
+	 *
+	 * @param text the text
+	 * @param params the keys and their values
+	 * @return the text with the replacements
+	 */
 	public String replace(String text, Map<String, String> params) {
 		AtomicReference<String> template = new AtomicReference<>(text);
 		params.forEach((key, value) ->
@@ -167,6 +256,13 @@ public class Strings {
 	}
 
 
+	/**
+	 * Finds all the matches of a pattern in a text and returns the values of their groups.
+	 *
+	 * @param pattern the pattern
+	 * @param target the text
+	 * @return the values of the groups of all the matches, in the order of the matches, by group number
+	 */
 	public Map<Integer, List<String>> extractAllGroups(Pattern pattern, String target) {
 		Matcher matcher = pattern.matcher(target);
 		Map<Integer, List<String>> found = new LinkedHashMap<>();
@@ -187,6 +283,14 @@ public class Strings {
 		return found;
 	}
 
+	/**
+	 * Replaces the {@code {}} placeholders of a message, in order, with the string representations of the arguments: a
+	 * {@code null} argument becomes {@code null}, and the placeholders without an argument are left as they are.
+	 *
+	 * @param message the message
+	 * @param arguments the values of the placeholders
+	 * @return the message with the values
+	 */
 	public String compile(String message, Object... arguments) {
 		for (Object obj : arguments) {
 			message = message.replaceFirst("\\{\\}", Objects.isNull(obj) ? "null" : clear(obj.toString()));
@@ -205,26 +309,74 @@ public class Strings {
 		.replace("$", "\\$");
 	}
 
+    /**
+     * Returns the frames of a stack trace as a text in which each frame is on a new line, preceded by a tab and by
+     * {@code at}.
+     *
+     * @param stackTrace the frames
+     * @return the text, or an empty string if there are no frames
+     */
     public String from(StackTraceElement[] stackTrace) {
         return from(stackTrace, '\t', 1);
     }
 
+    /**
+     * Returns the frames of a stack trace as a text in which each frame is on a new line, preceded by a number of tabs
+     * and by {@code at}.
+     *
+     * @param stackTrace the frames
+     * @param marginCount the number of tabs
+     * @return the text, or an empty string if there are no frames
+     */
     public String from(StackTraceElement[] stackTrace, int marginCount) {
         return from(stackTrace, '\t', marginCount);
     }
 
+    /**
+     * Returns the frames of a stack trace as a text in which each frame is on a new line, preceded by a margin and by
+     * {@code at}.
+     *
+     * @param stackTrace the frames
+     * @param marginChar the character of the margin
+     * @param marginCount the number of characters of the margin
+     * @return the text, or an empty string if there are no frames
+     */
     public String from(StackTraceElement[] stackTrace, char marginChar, int marginCount) {
     	return from(Arrays.asList(stackTrace), marginChar, marginCount);
     }
 
+    /**
+     * Returns the frames of a stack trace as a text in which each frame is on a new line, preceded by a tab and by
+     * {@code at}.
+     *
+     * @param stackTrace the frames
+     * @return the text, or an empty string if there are no frames
+     */
     public String from(List<StackTraceElement> stackTrace) {
     	return from(stackTrace, '\t', 1);
     }
 
+    /**
+     * Returns the frames of a stack trace as a text in which each frame is on a new line, preceded by a number of tabs
+     * and by {@code at}.
+     *
+     * @param stackTrace the frames
+     * @param marginCount the number of tabs
+     * @return the text, or an empty string if there are no frames
+     */
     public String from(List<StackTraceElement> stackTrace, int marginCount) {
     	return from(stackTrace, '\t', marginCount);
     }
 
+    /**
+     * Returns the frames of a stack trace as a text in which each frame is on a new line, preceded by a margin and by
+     * {@code at}.
+     *
+     * @param stackTrace the frames
+     * @param marginChar the character of the margin
+     * @param marginCount the number of characters of the margin
+     * @return the text, or an empty string if there are no frames
+     */
     public String from(List<StackTraceElement> stackTrace, char marginChar, int marginCount) {
     	if (stackTrace.isEmpty()) {
     		return "";
@@ -233,10 +385,20 @@ public class Strings {
     	return "\n" + margin + "at " + String.join("\n" + margin + "at ", stackTrace.stream().map(sTE -> sTE.toString()).collect(Collectors.toList()));
     }
 
+	/**
+	 * Returns the string representation of an exception followed by a colon and by its message.
+	 *
+	 * @param exc the exception
+	 * @return the text
+	 */
 	public String formatMessage(Throwable exc) {
 		return exc.toString() + ": " + exc.getMessage();
 	}
 
+	/**
+	 * Utility methods for paths, such as their cleaning and the conversion of the paths of the URLs into absolute
+	 * paths. The component is supplied by {@link org.burningwave.core.assembler.StaticComponentContainer#Paths}.
+	 */
 	public static class Paths {
 		Function<String, String> pathCleaner;
 		Function<String, String> uRLPathConverter;
@@ -270,14 +432,36 @@ public class Strings {
 			return StaticComponentContainer.SystemProperties.get("os.name", "generic").toLowerCase().contains("windows");
 		}
 
+		/**
+		 * Creates the component. Usually it is not called directly: the component is supplied by
+		 * {@link org.burningwave.core.assembler.StaticComponentContainer#Paths}.
+		 *
+		 * @return the new component
+		 */
 		public static Paths create() {
 			return new Paths();
 		}
 
+		/**
+		 * Cleans a path: the backslashes become slashes, the repeated slashes become one and the final slash is
+		 * removed, unless the path is the root; on Windows the initial slash is removed too.
+		 *
+		 * @param path the path
+		 * @return the cleaned path
+		 */
 		public String clean(String path) {
 			return pathCleaner.apply(path);
 		}
 
+		/**
+		 * Converts an absolute path into a name without separators, in which each element is in square brackets, as in
+		 * {@code [C][libs]app.jar} for {@code C:/libs/app.jar}: it is used to name the copies of the files in the
+		 * temporary folders.
+		 *
+		 * @param absolutePath the absolute path
+		 * @param isFolder {@code true} if the path is a folder, whose last element is also in square brackets
+		 * @return the name
+		 */
 		public String toSquaredPath(String absolutePath, boolean isFolder) {
 			String squaredPath = null;
 			String root = absolutePath.indexOf("/") > 0?
@@ -299,6 +483,13 @@ public class Strings {
 			return "[" + root + "]" + squaredPath;
 		}
 
+		/**
+		 * Returns the absolute path, without the {@code .} and {@code ..} elements, of a path, cleaned as
+		 * {@link #clean(String)} does: a root path is only cleaned.
+		 *
+		 * @param path the path
+		 * @return the normalized absolute path
+		 */
 		public String toNormalizedCleanedAbsolutePath(String path) {
 			path = clean(path);
 			if (path.chars().filter(ch -> ch == '/').count() == 0 || path.equals("/")) {
@@ -307,11 +498,24 @@ public class Strings {
 			return clean(java.nio.file.Paths.get(path).normalize().toAbsolutePath().toString());
 		}
 
+		/**
+		 * Tells whether a path, once cleaned, is a root: it contains no slash or it is a single slash.
+		 *
+		 * @param path the path
+		 * @return {@code true} if the path is a root
+		 */
 		public boolean isRoot(String path) {
 			path = clean(path);
 			return path.chars().filter(ch -> ch == '/').count() == 0 || path.equals("/");
 		}
 
+		/**
+		 * Returns the extension of the last element of a path.
+		 *
+		 * @param path the path
+		 * @return the extension, or {@code null} if the path ends with a slash, contains no slash, or its last element
+		 * has no dot
+		 */
 		public String getExtension(String path) {
 			if (path.endsWith("/")) {
 				return null;
@@ -326,6 +530,14 @@ public class Strings {
 			return null;
 		}
 
+		/**
+		 * Converts the path of a URL into an absolute path: it decodes it from UTF-8, removes the {@code jar:},
+		 * {@code zip:} and {@code file:} prefixes and the {@code !} that follow the archives; on Windows it also
+		 * removes the initial and the final slashes.
+		 *
+		 * @param inputURLPath the path of the URL
+		 * @return the absolute path
+		 */
 		public String convertURLPathToAbsolutePath(String inputURLPath) {
 			return uRLPathConverter.apply(inputURLPath);
 		}
@@ -375,6 +587,14 @@ public class Strings {
 			return absolutePath;
 		}
 
+		/**
+		 * Removes some prefixes from a path: each of them, in order, is removed if the path starts with it at that
+		 * moment.
+		 *
+		 * @param path the path
+		 * @param toRemove the prefixes
+		 * @return the path without the prefixes
+		 */
 		public String removeInitialPathElements(String path, String... toRemove) {
 			if ((toRemove != null) && (toRemove.length > 0)) {
 				for (String element : toRemove) {
@@ -390,11 +610,25 @@ public class Strings {
 	}
 
 
+	/**
+	 * Tells whether two strings are equal, considering {@code null} and empty strings equal.
+	 *
+	 * @param string1 the first string
+	 * @param string2 the second string
+	 * @return {@code true} if the strings are equal
+	 */
 	public boolean areEquals(String string1, String string2) {
 		return (isEmpty(string1) && isEmpty(string2)) ||
 			(isNotEmpty(string1) && isNotEmpty(string2) && string1.equals(string2));
 	}
 
+	/**
+	 * Escapes the dollars, the dots and the braces of a placeholder such as {@code ${name}}, so that it can be used in
+	 * a regular expression.
+	 *
+	 * @param value the placeholder
+	 * @return the escaped placeholder
+	 */
 	public String placeHolderToRegEx(String value) {
 		return value.replace("$", "\\$").replace(".", "\\.").replace("{", "\\{").replace("}", "\\}");
 	}

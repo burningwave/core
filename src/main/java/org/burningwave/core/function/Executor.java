@@ -31,9 +31,19 @@ package org.burningwave.core.function;
 
 import static org.burningwave.core.assembler.StaticComponentContainer.ManagedLoggerRepository;
 
+/**
+ * Executes code without declaring the exceptions that it throws: the exceptions are thrown even though they are not
+ * declared, logged or ignored.
+ */
 public interface Executor {
 
 
+	/**
+	 * Executes code and logs the exceptions that it throws, instead of throwing them.
+	 *
+	 * @param <E> the type of the exception, not used
+	 * @param runnable the code to execute
+	 */
 	static <E extends Throwable> void runAndLogExceptions(ThrowingRunnable<? extends Throwable> runnable) {
     	try {
 			runnable.run();
@@ -43,6 +53,12 @@ public interface Executor {
 	}
 
 
+	/**
+	 * Executes code and ignores the exceptions that it throws.
+	 *
+	 * @param <E> the type of the exception, not used
+	 * @param runnable the code to execute
+	 */
 	static <E extends Throwable> void runAndIgnoreExceptions(ThrowingRunnable<? extends Throwable> runnable) {
     	try {
 			runnable.run();
@@ -51,6 +67,12 @@ public interface Executor {
 		}
 	}
 
+    /**
+     * Executes code: the exceptions that it throws are thrown even though they are not declared.
+     *
+     * @param <E> the type of the exception that the code can throw
+     * @param runnable the code to execute
+     */
     static <E extends Throwable> void run(ThrowingRunnable<E> runnable) {
 		try {
 			runnable.run();
@@ -59,6 +81,14 @@ public interface Executor {
 		}
 	}
 
+    /**
+     * Passes an input to a consumer: the exceptions that it throws are thrown even though they are not declared.
+     *
+     * @param <I> the type of the input
+     * @param <E> the type of the exception that the consumer can throw
+     * @param consumer the consumer
+     * @param input the input
+     */
     static <I, E extends Throwable> void accept(ThrowingConsumer<I, E> consumer, I input) {
 		try {
 			consumer.accept(input);
@@ -80,6 +110,14 @@ public interface Executor {
 		}
 	}
 
+	/**
+	 * Executes code that returns a value: the exceptions that it throws are thrown even though they are not declared.
+	 *
+	 * @param <T> the type of the value
+	 * @param <E> the type of the exception that the code can throw
+	 * @param supplier the code to execute
+	 * @return the value returned by the code
+	 */
 	static <T, E extends Throwable> T get(ThrowingSupplier<T, ? extends E> supplier) {
 		try {
 			return supplier.get();

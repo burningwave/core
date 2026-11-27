@@ -31,19 +31,47 @@ package org.burningwave.core.function;
 import java.util.Objects;
 import java.util.function.Predicate;
 
+/**
+ * A predicate of any number of arguments.
+ */
 public interface MultiParamsPredicate {
 
+	/**
+	 * Evaluates the predicate.
+	 *
+	 * @param objects the arguments
+	 * @return {@code true} if the arguments match the predicate
+	 */
 	public boolean test(Object... objects);
 
+    /**
+     * Returns a predicate that is the short-circuiting logical AND of this predicate and another one.
+     *
+     * @param other the other predicate
+     * @return the composed predicate
+     * @throws NullPointerException if {@code other} is {@code null}
+     */
     default Predicate<Object[]> and(Predicate<Object[]> other) {
         Objects.requireNonNull(other);
         return objects -> test(objects) && other.test(objects);
     }
 
+    /**
+     * Returns a predicate that is the logical negation of this predicate.
+     *
+     * @return the negated predicate
+     */
     default Predicate<Object[]> negate() {
         return (objects) -> !test(objects);
     }
 
+    /**
+     * Returns a predicate that is the short-circuiting logical OR of this predicate and another one.
+     *
+     * @param other the other predicate
+     * @return the composed predicate
+     * @throws NullPointerException if {@code other} is {@code null}
+     */
     default Predicate<Object[]> or(Predicate<Object[]> other) {
         Objects.requireNonNull(other);
         return objects -> test(objects) || other.test(objects);

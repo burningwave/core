@@ -32,17 +32,39 @@ import static org.burningwave.core.assembler.StaticComponentContainer.FileSystem
 
 import java.io.File;
 
+/**
+ * An object that keeps files in its own temporary folder, inside the main temporary folder of the
+ * {@link org.burningwave.core.io.FileSystemHelper}.
+ */
 public interface Memorizer {
 
+	/**
+	 * Returns the name of the temporary folder of the object: by default the name of its class followed by {@code @}
+	 * and its identity hash code in hexadecimal.
+	 *
+	 * @return the name of the temporary folder
+	 */
 	default public String getTemporaryFolderPrefix() {
 		return getClass().getName() + "@" + Integer.toHexString(System.identityHashCode(this));
 	}
 
+	/**
+	 * Returns the temporary folder of the object, in the main temporary folder of the
+	 * {@link org.burningwave.core.io.FileSystemHelper}, creating it if it does not exist.
+	 *
+	 * @return the temporary folder
+	 */
 	default public File getOrCreateTemporaryFolder() {
 		//Register main temporary folder for deleting on FileSystemHelper closing
 		return FileSystemHelper.getOrCreateTemporaryFolder(getTemporaryFolderPrefix());
 	}
 
+	/**
+	 * Returns a folder in the temporary folder of the object, creating it if it does not exist.
+	 *
+	 * @param folderName the name of the folder
+	 * @return the folder
+	 */
 	default public File getOrCreateTemporaryFolder(String folderName) {
 		return FileSystemHelper.getOrCreateTemporaryFolder(getOrCreateTemporaryFolder().getName() + "/" + folderName);
 	}

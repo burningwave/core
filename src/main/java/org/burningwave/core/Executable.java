@@ -28,15 +28,34 @@
  */
 package org.burningwave.core;
 
+/**
+ * Code that receives any number of parameters and returns a value: the classes built by the
+ * {@link org.burningwave.core.classes.CodeExecutor} from source code implement it.
+ */
 @SuppressWarnings("unchecked")
 @FunctionalInterface
 public interface Executable {
 
 
+	/**
+	 * Executes the code and returns the value cast to the expected type.
+	 *
+	 * @param <T> the type of the value
+	 * @param parameters the parameters
+	 * @return the value returned by the code
+	 * @throws Throwable if the code throws it
+	 */
 	public default <T> T executeAndCast(Object... parameters) throws Throwable {
     	return (T)execute(parameters);
     }
 
+    /**
+     * Executes the code.
+     *
+     * @param parameters the parameters
+     * @return the value returned by the code
+     * @throws Throwable if the code throws it
+     */
     public Object execute(Object... parameters) throws Throwable;
 
 

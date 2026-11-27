@@ -31,10 +31,29 @@ package org.burningwave.core.function;
 import java.util.Objects;
 import java.util.function.Function;
 
+/**
+ * A function that receives any number of arguments and produces a result.
+ *
+ * @param <R> the type of the result
+ */
 public interface MultiParamsFunction<R> {
 
+	/**
+	 * Applies the function.
+	 *
+	 * @param objects the arguments
+	 * @return the result
+	 */
 	public R apply(Object... objects);
 
+    /**
+     * Returns a function that applies this function and then another function to its result.
+     *
+     * @param <V> the type of the result of the composed function
+     * @param after the function to apply to the result
+     * @return the composed function
+     * @throws NullPointerException if {@code after} is {@code null}
+     */
     default <V> Function<Object[], V> andThen(Function<? super R, ? extends V> after) {
     	Objects.requireNonNull(after);
     	return (objects) -> after.apply(apply(objects));

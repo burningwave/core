@@ -36,25 +36,68 @@ import org.burningwave.core.concurrent.QueuedTaskExecutor;
 import org.burningwave.core.concurrent.QueuedTaskExecutor.Task;
 import org.burningwave.core.function.ThrowingConsumer;
 
+/**
+ * An {@link AutoCloseable} whose {@link #close()} does not throw checked exceptions, with the methods that release the
+ * resources of an object in background, only once.
+ */
 public interface Closeable extends AutoCloseable, Identifiable {
 
+	/**
+	 * Closes the object. The default implementation does nothing.
+	 */
 	@Override
 	default public void close() {
 
 	}
 
+	/**
+	 * Creates, in the background executor, a task with the minimum priority that releases the resources of an object:
+	 * the task runs only once among the tasks created for the same id, and it is not executed if the object is already
+	 * closed.
+	 *
+	 * @param objectId the id of the object
+	 * @param isClosedPredicate the supplier that tells whether the object is already closed
+	 * @param closingFunction the code that releases the resources
+	 * @return the task, not yet submitted
+	 */
 	default public Task createCloseResoucesTask(String objectId, Supplier<Boolean> isClosedPredicate, ThrowingConsumer<QueuedTaskExecutor.Task, ?> closingFunction) {
 		return BackgroundExecutor.createTask(closingFunction, Thread.MIN_PRIORITY).runOnlyOnce(objectId + "->" + "closeResources", isClosedPredicate);
 	}
 
+	/**
+	 * Creates, in the background executor, a task with the minimum priority that releases the resources of this object,
+	 * as {@link #createCloseResoucesTask(String, Supplier, ThrowingConsumer)} does with the {@linkplain #getId() id} of
+	 * this object.
+	 *
+	 * @param isClosedPredicate the supplier that tells whether the object is already closed
+	 * @param closingFunction the code that releases the resources
+	 * @return the task, not yet submitted
+	 */
 	default public Task createCloseResoucesTask(Supplier<Boolean> isClosedPredicate, ThrowingConsumer<QueuedTaskExecutor.Task, ?> closingFunction) {
 		return createCloseResoucesTask(getId(), isClosedPredicate, closingFunction);
 	}
 
+	/**
+	 * Submits a task that releases the resources of this object, created as
+	 * {@link #createCloseResoucesTask(Supplier, ThrowingConsumer)} does.
+	 *
+	 * @param isClosedPredicate the supplier that tells whether the object is already closed
+	 * @param closingFunction the code that releases the resources
+	 * @return the task submitted, or the task with the same id that runs in its place
+	 */
 	default public Task closeResources(Supplier<Boolean> isClosedPredicate, ThrowingConsumer<QueuedTaskExecutor.Task, ?> closingFunction) {
 		return closeResources(getId(), isClosedPredicate, closingFunction);
 	}
 
+	/**
+	 * Submits a task that releases the resources of an object, created as
+	 * {@link #createCloseResoucesTask(String, Supplier, ThrowingConsumer)} does.
+	 *
+	 * @param objectId the id of the object
+	 * @param isClosedPredicate the supplier that tells whether the object is already closed
+	 * @param closingFunction the code that releases the resources
+	 * @return the task submitted, or the task with the same id that runs in its place
+	 */
 	default public Task closeResources(String objectId, Supplier<Boolean> isClosedPredicate, ThrowingConsumer<QueuedTaskExecutor.Task, ?> closingFunction) {
 		return createCloseResoucesTask(objectId, isClosedPredicate, closingFunction).submit();
 	}

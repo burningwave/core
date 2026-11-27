@@ -31,10 +31,25 @@ package org.burningwave.core.function;
 import java.util.Objects;
 import java.util.function.Consumer;
 
+/**
+ * An operation that receives any number of arguments and returns no result.
+ */
 public interface MultiParamsConsumer {
 
+	/**
+	 * Performs the operation.
+	 *
+	 * @param objects the arguments
+	 */
 	void accept(Object... objects);
 
+    /**
+     * Returns an operation that performs this operation and then another one with the same arguments.
+     *
+     * @param after the operation to perform after this one
+     * @return the composed operation
+     * @throws NullPointerException if {@code after} is {@code null}
+     */
     default Consumer<Object[]> andThen(Consumer<Object[]> after) {
         Objects.requireNonNull(after);
         return (objects) -> {

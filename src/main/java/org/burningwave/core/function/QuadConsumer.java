@@ -30,11 +30,34 @@ package org.burningwave.core.function;
 
 import java.util.Objects;
 
+/**
+ * An operation that receives four arguments and returns no result.
+ *
+ * @param <P0> the type of the first argument
+ * @param <P1> the type of the second argument
+ * @param <P2> the type of the third argument
+ * @param <P3> the type of the fourth argument
+ */
 @FunctionalInterface
 public interface QuadConsumer<P0, P1, P2, P3> {
 
+    /**
+     * Performs the operation.
+     *
+     * @param p0 the first argument
+     * @param p1 the second argument
+     * @param p2 the third argument
+     * @param p3 the fourth argument
+     */
     void accept(P0 p0, P1 p1, P2 p2, P3 p3);
 
+    /**
+     * Returns an operation that performs this operation and then another one with the same arguments.
+     *
+     * @param after the operation to perform after this one
+     * @return the composed operation
+     * @throws NullPointerException if {@code after} is {@code null}
+     */
     default QuadConsumer<P0, P1, P2, P3> andThen(QuadConsumer<? super P0, ? super P1, ? super P2, ? super P3> after) {
         Objects.requireNonNull(after);
         return (p0, p1, p2, p3) -> {

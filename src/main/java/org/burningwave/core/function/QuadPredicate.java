@@ -32,20 +32,56 @@ package org.burningwave.core.function;
 import java.util.Objects;
 
 
+/**
+ * A predicate of four arguments.
+ *
+ * @param <P0> the type of the first argument
+ * @param <P1> the type of the second argument
+ * @param <P2> the type of the third argument
+ * @param <P3> the type of the fourth argument
+ */
 @FunctionalInterface
 public interface QuadPredicate<P0, P1, P2, P3> {
 
+    /**
+     * Evaluates the predicate.
+     *
+     * @param p0 the first argument
+     * @param p1 the second argument
+     * @param p2 the third argument
+     * @param p3 the fourth argument
+     * @return {@code true} if the arguments match the predicate
+     */
     boolean test(P0 p0, P1 p1, P2 p2, P3 p3);
 
+    /**
+     * Returns a predicate that is the short-circuiting logical AND of this predicate and another one.
+     *
+     * @param other the other predicate
+     * @return the composed predicate
+     * @throws NullPointerException if {@code other} is {@code null}
+     */
     default QuadPredicate<P0, P1, P2, P3> and(QuadPredicate<? super P0, ? super P1, ? super P2, ? super P3> other) {
         Objects.requireNonNull(other);
         return (P0 p0, P1 p1, P2 p2, P3 p3) -> test(p0, p1, p2, p3) && other.test(p0, p1, p2, p3);
     }
 
+    /**
+     * Returns a predicate that is the logical negation of this predicate.
+     *
+     * @return the negated predicate
+     */
     default QuadPredicate<P0, P1, P2, P3> negate() {
         return (P0 p0, P1 p1, P2 p2, P3 p3) -> !test(p0, p1, p2, p3);
     }
 
+    /**
+     * Returns a predicate that is the short-circuiting logical OR of this predicate and another one.
+     *
+     * @param other the other predicate
+     * @return the composed predicate
+     * @throws NullPointerException if {@code other} is {@code null}
+     */
     default QuadPredicate<P0, P1, P2, P3> or(QuadPredicate<? super P0, ? super P1, ? super P2, ? super P3> other) {
         Objects.requireNonNull(other);
         return (P0 p0, P1 p1, P2 p2, P3 p3) -> test(p0, p1, p2, p3) || other.test(p0, p1, p2, p3);

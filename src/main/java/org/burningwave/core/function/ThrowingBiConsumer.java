@@ -30,11 +30,32 @@ package org.burningwave.core.function;
 
 import java.util.Objects;
 
+/**
+ * An operation that receives two arguments and returns no result, and that can throw an exception.
+ *
+ * @param <P0> the type of the first argument
+ * @param <P1> the type of the second argument
+ * @param <E> the type of the exception that can be thrown
+ */
 @FunctionalInterface
 public interface ThrowingBiConsumer<P0, P1, E extends Throwable> {
 
+	/**
+	 * Performs the operation.
+	 *
+	 * @param p0 the first argument
+	 * @param p1 the second argument
+	 * @throws E if the operation throws it
+	 */
 	void accept(P0 p0, P1 p1)  throws E;
 
+    /**
+     * Returns an operation that performs this operation and then another one with the same arguments.
+     *
+     * @param after the operation to perform after this one
+     * @return the composed operation
+     * @throws NullPointerException if {@code after} is {@code null}
+     */
     default ThrowingBiConsumer<P0, P1, E> andThen(ThrowingBiConsumer<? super P0, ? super P1, ? extends E> after) {
         Objects.requireNonNull(after);
         return (p0, p1) -> {

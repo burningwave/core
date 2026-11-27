@@ -28,22 +28,65 @@
  */
 package org.burningwave.core;
 
+/**
+ * A set of logging levels, held as bit flags: the {@link ManagedLogger.Repository} uses it to enable and disable the
+ * levels of the logs of each class.
+ */
 public class LoggingLevel {
+	/**
+	 * The flags of all the levels.
+	 */
 	public final static int ALL_LEVEL_ENABLED = 0b11111;
+	/**
+	 * The flags of no level.
+	 */
 	public final static int ALL_LEVEL_DISABLED = 0b00000;
+	/**
+	 * The flag of the trace level.
+	 */
 	public final static int TRACE_ENABLED = 0b00001;
+	/**
+	 * The flag of the debug level.
+	 */
 	public final static int DEBUG_ENABLED = 0b00010;
+	/**
+	 * The flag of the info level.
+	 */
 	public final static int INFO_ENABLED = 0b00100;
+	/**
+	 * The flag of the warn level.
+	 */
 	public final static int WARN_ENABLED = 0b01000;
+	/**
+	 * The flag of the error level.
+	 */
 	public final static int ERROR_ENABLED = 0b10000;
 
+	/**
+	 * The trace level.
+	 */
 	public final static LoggingLevel TRACE = new LoggingLevel(TRACE_ENABLED);
+	/**
+	 * The debug level.
+	 */
 	public final static LoggingLevel DEBUG = new LoggingLevel(DEBUG_ENABLED);
+	/**
+	 * The info level.
+	 */
 	public final static LoggingLevel INFO = new LoggingLevel(INFO_ENABLED);
+	/**
+	 * The warn level.
+	 */
 	public final static LoggingLevel WARN = new LoggingLevel(WARN_ENABLED);
+	/**
+	 * The error level.
+	 */
 	public final static LoggingLevel ERROR = new LoggingLevel(ERROR_ENABLED);
 	private final static LoggingLevel ALL_LEVEL = new LoggingLevel(ALL_LEVEL_ENABLED);
 
+	/**
+	 * The names of the levels.
+	 */
 	public static enum Label {
 		TRACE, DEBUG, INFO, WARN, ERROR
 	}

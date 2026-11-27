@@ -30,21 +30,55 @@ package org.burningwave.core.function;
 
 import java.util.Objects;
 
+/**
+ * A predicate of two arguments that can throw an exception.
+ *
+ * @param <T> the type of the first argument
+ * @param <U> the type of the second argument
+ * @param <E> the type of the exception that can be thrown
+ */
 @FunctionalInterface
 public interface ThrowingBiPredicate<T, U, E extends Throwable> {
 
 
+    /**
+     * Evaluates the predicate.
+     *
+     * @param t the first argument
+     * @param u the second argument
+     * @return {@code true} if the arguments match the predicate
+     * @throws E if the predicate throws it
+     */
     boolean test(T t, U u) throws E;
 
+    /**
+     * Returns a predicate that is the short-circuiting logical AND of this predicate and another one.
+     *
+     * @param other the other predicate
+     * @return the composed predicate
+     * @throws NullPointerException if {@code other} is {@code null}
+     */
     default ThrowingBiPredicate<T, U, E> and(ThrowingBiPredicate<? super T, ? super U, ? extends E> other) {
         Objects.requireNonNull(other);
         return (T t, U u) -> test(t, u) && other.test(t, u);
     }
 
+    /**
+     * Returns a predicate that is the logical negation of this predicate.
+     *
+     * @return the negated predicate
+     */
     default ThrowingBiPredicate<T, U, E> negate() {
         return (T t, U u) -> !test(t, u);
     }
 
+    /**
+     * Returns a predicate that is the short-circuiting logical OR of this predicate and another one.
+     *
+     * @param other the other predicate
+     * @return the composed predicate
+     * @throws NullPointerException if {@code other} is {@code null}
+     */
     default ThrowingBiPredicate<T, U, E> or(ThrowingBiPredicate<? super T, ? super U, ? extends E> other) {
         Objects.requireNonNull(other);
         return (T t, U u) -> test(t, u) || other.test(t, u);

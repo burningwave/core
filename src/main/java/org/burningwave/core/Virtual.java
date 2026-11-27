@@ -34,28 +34,79 @@ import static org.burningwave.core.assembler.StaticComponentContainer.Methods;
 import java.lang.reflect.Field;
 import java.util.Map;
 
+/**
+ * An object whose fields and methods can be accessed by name, also when they are not accessible: the classes generated
+ * by the {@link org.burningwave.core.classes.ClassFactory} implement it unless the virtualization is disabled, so that
+ * their members can be used without casting them.
+ */
 public interface Virtual {
 
+	/**
+	 * Returns the value of a field of this object through the reflection API, as
+	 * {@link org.burningwave.core.classes.Fields#get(Object, String)} does.
+	 *
+	 * @param <T> the type of the value
+	 * @param fieldName the name of the field
+	 * @return the value of the field
+	 */
 	default <T> T getValueOf(String fieldName) {
 		return Fields.get(this, fieldName);
 	}
 
+	/**
+	 * Returns the value of a field of this object through the JVM driver, as
+	 * {@link org.burningwave.core.classes.Fields#getDirect(Object, String)} does.
+	 *
+	 * @param <T> the type of the value
+	 * @param fieldName the name of the field
+	 * @return the value of the field
+	 */
 	default <T> T getDirectValueOf(String fieldName) {
 		return Fields.getDirect(this, fieldName);
 	}
 
+	/**
+	 * Invokes a method of this object through the reflection API, as
+	 * {@link org.burningwave.core.classes.Methods#invoke(Object, String, Object...)} does.
+	 *
+	 * @param <T> the type of the result
+	 * @param methodName the name of the method
+	 * @param parameters the arguments
+	 * @return the result of the method
+	 */
 	default <T> T invoke(String methodName, Object... parameters) {
 		return Methods.invoke(this, methodName, parameters);
 	}
 
+	/**
+	 * Invokes a method of this object through a method handle, as
+	 * {@link org.burningwave.core.classes.Methods#invokeDirect(Object, String, Object...)} does.
+	 *
+	 * @param <T> the type of the result
+	 * @param methodName the name of the method
+	 * @param parameters the arguments
+	 * @return the result of the method
+	 */
 	default <T> T invokeDirect(String methodName, Object... parameters) {
 		return Methods.invokeDirect(this, methodName, parameters);
 	}
 
+	/**
+	 * Returns the values of all the fields of this object through the reflection API, as
+	 * {@link org.burningwave.core.classes.Fields#getAll(Object)} does.
+	 *
+	 * @return the values, mapped by field
+	 */
 	default Map<Field, ?> getAllValues() {
 		return Fields.getAll(this);
 	}
 
+	/**
+	 * Returns the values of all the fields of this object through the JVM driver, as
+	 * {@link org.burningwave.core.classes.Fields#getAllDirect(Object)} does.
+	 *
+	 * @return the values, mapped by field
+	 */
 	default Map<Field, ?> getAllDirectValues() {
 		return Fields.getAllDirect(this);
 	}

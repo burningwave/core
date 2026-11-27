@@ -31,11 +31,35 @@ package org.burningwave.core.function;
 import java.util.Objects;
 import java.util.function.Function;
 
+/**
+ * A function that receives three arguments and produces a result.
+ *
+ * @param <P0> the type of the first argument
+ * @param <P1> the type of the second argument
+ * @param <P2> the type of the third argument
+ * @param <R> the type of the result
+ */
 @FunctionalInterface
 public interface TriFunction<P0, P1, P2, R> {
 
+    /**
+     * Applies the function.
+     *
+     * @param p0 the first argument
+     * @param p1 the second argument
+     * @param p2 the third argument
+     * @return the result
+     */
     R apply(P0 p0, P1 p1, P2 p2);
 
+    /**
+     * Returns a function that applies this function and then another function to its result.
+     *
+     * @param <V> the type of the result of the composed function
+     * @param after the function to apply to the result
+     * @return the composed function
+     * @throws NullPointerException if {@code after} is {@code null}
+     */
     default <V> TriFunction<P0, P1, P2, V> andThen(Function<? super R, ? extends V> after) {
     	Objects.requireNonNull(after);
     	return (P0 p0, P1 p1, P2 p2) -> after.apply(apply(p0, p1, p2));

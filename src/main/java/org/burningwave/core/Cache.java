@@ -59,17 +59,59 @@ import org.burningwave.core.io.IterableZipContainer;
 import org.burningwave.core.iterable.IterableObjectHelper.IterationConfig;
 
 
+/**
+ * The caches of the library: the contents, the file system items and the containers of the archives by path, and the
+ * members of the classes, the functional interfaces bound to them and their method handles by class loader. The
+ * component is supplied by {@link org.burningwave.core.assembler.StaticComponentContainer#Cache}.
+ */
 public class Cache {
+	/**
+	 * The contents of the files, also entries of archives, by absolute path: the buffers stored and returned share the
+	 * content of the cached ones, each with its own position and limit.
+	 */
 	public final PathForResources<ByteBuffer> pathForContents;
+	/**
+	 * The items of the file system by absolute path, which are destroyed when they are removed with destruction.
+	 */
 	public final PathForResources<FileSystemItem> pathForFileSystemItems;
+	/**
+	 * The containers of the archives that are shared, such as the ones of the jmod files, by absolute path, which are
+	 * destroyed when they are removed with destruction.
+	 */
 	public final PathForResources<IterableZipContainer> pathForIterableZipContainers;
+	/**
+	 * The declared fields of the classes, by class loader and by name of the class with slashes instead of dots.
+	 */
 	public final ObjectAndPathForResources<ClassLoader, Field[]> classLoaderForFields;
+	/**
+	 * The declared methods of the classes, by class loader and by name of the class with slashes instead of dots.
+	 */
 	public final ObjectAndPathForResources<ClassLoader, Method[]> classLoaderForMethods;
+	/**
+	 * The declared constructors of the classes, by class loader and by name of the class with slashes instead of dots.
+	 */
 	public final ObjectAndPathForResources<ClassLoader, Constructor<?>[]> classLoaderForConstructors;
+	/**
+	 * The fields found by the searches, by class loader and by a key that identifies the search.
+	 */
 	public final ObjectAndPathForResources<ClassLoader, Collection<Field>> uniqueKeyForFields;
+	/**
+	 * The constructors found by the searches, by class loader and by a key that identifies the search.
+	 */
 	public final ObjectAndPathForResources<ClassLoader, Collection<Constructor<?>>> uniqueKeyForConstructors;
+	/**
+	 * The methods found by the searches, by class loader and by a key that identifies the search.
+	 */
 	public final ObjectAndPathForResources<ClassLoader, Collection<Method>> uniqueKeyForMethods;
+	/**
+	 * The functional interfaces bound to the methods and to the constructors, by class loader and by a key that
+	 * identifies the member.
+	 */
 	public final ObjectAndPathForResources<ClassLoader, Object> bindedFunctionalInterfaces;
+	/**
+	 * The methods and the constructors with their method handles, by class loader and by a key that identifies the
+	 * member.
+	 */
 	public final ObjectAndPathForResources<ClassLoader, Members.Handler.OfExecutable.Box<?>> uniqueKeyForExecutableAndMethodHandle;
 
 	private Cache() {
@@ -93,33 +135,80 @@ public class Cache {
 		uniqueKeyForExecutableAndMethodHandle = new ObjectAndPathForResources<>();
 	}
 
+	/**
+	 * Creates the component. Usually it is not called directly: the component is supplied by
+	 * {@link org.burningwave.core.assembler.StaticComponentContainer#Cache}.
+	 *
+	 * @return the new component
+	 */
 	public static Cache create() {
 		return new Cache();
 	}
 
+	/**
+	 * A cache of resources by object, such as a class loader, and then by path.
+	 *
+	 * @param <T> the type of the objects
+	 * @param <R> the type of the resources
+	 */
 	public static class ObjectAndPathForResources<T, R> {
 		Map<T, PathForResources<R>> resources;
 		Supplier<PathForResources<R>> pathForResourcesSupplier;
 		String instanceId;
 
+		/**
+		 * Creates a cache that stores and returns the resources as they are.
+		 */
 		public ObjectAndPathForResources() {
 			this(1L, item -> item, null );
 		}
 
+		/**
+		 * Creates a cache that stores and returns the resources as they are.
+		 *
+		 * @param partitionStartLevel the depth from which the paths are partitioned by depth and by parent element, to
+		 * speed up the access
+		 */
 		public ObjectAndPathForResources(Long partitionStartLevel) {
 			this(partitionStartLevel, item -> item, null);
 		}
 
+		/**
+		 * Creates a cache.
+		 *
+		 * @param partitionStartLevel the depth from which the paths are partitioned by depth and by parent element, to
+		 * speed up the access
+		 * @param sharer the function applied to the resources when they are stored and when they are returned, such as
+		 * one that duplicates a buffer
+		 */
 		public ObjectAndPathForResources(Long partitionStartLevel, Function<R, R> sharer) {
 			this(partitionStartLevel, sharer, null);
 		}
 
+		/**
+		 * Creates a cache.
+		 *
+		 * @param partitionStartLevel the depth from which the paths are partitioned by depth and by parent element, to
+		 * speed up the access
+		 * @param sharer the function applied to the resources when they are stored and when they are returned, such as
+		 * one that duplicates a buffer
+		 * @param itemDestroyer the function that destroys the resources removed with destruction, which receives their
+		 * path; it can be {@code null}
+		 */
 		public ObjectAndPathForResources(Long partitionStartLevel, Function<R, R> sharer, BiConsumer<String, R> itemDestroyer) {
 			this.resources = new ConcurrentHashMap<>();
 			this.pathForResourcesSupplier = () -> new PathForResources<>(partitionStartLevel, sharer, itemDestroyer);
 			this.instanceId = Objects.getId(this);
 		}
 
+		/**
+		 * Returns the resource stored for an object and a path, storing it first, if it is absent, from a supplier.
+		 *
+		 * @param object the object
+		 * @param path the path
+		 * @param resourceSupplier the supplier of the resource; a {@code null} resource is not stored
+		 * @return the resource, or {@code null}
+		 */
 		public R getOrUploadIfAbsent(T object, String path, Supplier<R> resourceSupplier) {
 			PathForResources<R> pathForResources = resources.get(object);
 			if (pathForResources == null) {
@@ -128,6 +217,13 @@ public class Cache {
 			return pathForResources.getOrUploadIfAbsent(path, resourceSupplier);
 		}
 
+		/**
+		 * Returns the resource stored for an object and a path.
+		 *
+		 * @param object the object
+		 * @param path the path
+		 * @return the resource, or {@code null} if it is absent
+		 */
 		public R get(T object, String path) {
 			PathForResources<R> pathForResources = resources.get(object);
 			if (pathForResources == null) {
@@ -145,6 +241,13 @@ public class Cache {
 			return pathForResources;
 		}
 
+		/**
+		 * Removes the resources of an object, destroying them, if requested, before returning.
+		 *
+		 * @param object the object
+		 * @param destroyItems {@code true} to destroy the resources
+		 * @return the cache of the resources of the object, or {@code null} if it is absent
+		 */
 		public PathForResources<R> remove(T object, boolean destroyItems) {
 			PathForResources<R> pathForResources = resources.remove(object);
 			if ((pathForResources != null) && destroyItems) {
@@ -153,10 +256,25 @@ public class Cache {
 			return pathForResources;
 		}
 
+		/**
+		 * Removes the resource stored for an object and a path, without destroying it.
+		 *
+		 * @param object the object
+		 * @param path the path
+		 * @return the resource removed, or {@code null}
+		 */
 		public R removePath(T object, String path) {
 			return removePath(object, path, false);
 		}
 
+		/**
+		 * Removes the resource stored for an object and a path, destroying it if requested.
+		 *
+		 * @param object the object
+		 * @param path the path
+		 * @param destroyItem {@code true} to destroy the resource
+		 * @return the resource removed, or {@code null}
+		 */
 		public R removePath(T object, String path, boolean destroyItem) {
 			PathForResources<R> pathForResources = resources.get(object);
 			if (pathForResources != null) {
@@ -179,10 +297,20 @@ public class Cache {
 			}).submit();
 		}
 
+		/**
+		 * Performs an action on each resource of the cache.
+		 *
+		 * @param itemConsumer the action, which receives the object, the path and the resource
+		 */
 		public void iterate(TriConsumer<T, String, R> itemConsumer) {
 			iterate(false, itemConsumer, new AtomicReference<>());
 		}
 
+		/**
+		 * Performs an action on each resource of the cache, in parallel.
+		 *
+		 * @param itemConsumer the action, which receives the object, the path and the resource
+		 */
 		public void iterateParallel(TriConsumer<T, String, R> itemConsumer) {
 			iterate(true, itemConsumer, new AtomicReference<>());
 		}
@@ -210,6 +338,11 @@ public class Cache {
 		}
 	}
 
+	/**
+	 * A cache of resources by path.
+	 *
+	 * @param <R> the type of the resources
+	 */
 	public static class PathForResources<R> {
 		Map<Long, Map<String, Map<String, R>>> resources;
 		Long partitionStartLevel;
@@ -292,6 +425,16 @@ public class Cache {
 				resource;
 		}
 
+		/**
+		 * Replaces the resource stored for a path in a partition of the cache with the one produced by a supplier: the
+		 * previous resource is removed and, if requested, destroyed.
+		 *
+		 * @param loadedResources the partition of the cache that contains the path
+		 * @param path the path
+		 * @param resourceSupplier the supplier of the new resource; a {@code null} resource is not stored
+		 * @param destroy {@code true} to destroy the previous resource
+		 * @return the previous resource, or {@code null}
+		 */
 		public R upload(Map<String, R> loadedResources, String path, Supplier<R> resourceSupplier, boolean destroy) {
 			R oldResource = remove(path, destroy);
 			Synchronizer.execute(instanceId + "_mutexManagerForLoadedResources_" + path, () -> {
@@ -317,6 +460,15 @@ public class Cache {
 			return resources;
 		}
 
+		/**
+		 * Replaces the resource stored for a path with the one produced by a supplier: the previous resource is removed
+		 * and, if requested, destroyed.
+		 *
+		 * @param path the path
+		 * @param resourceSupplier the supplier of the new resource; a {@code null} resource is not stored
+		 * @param destroy {@code true} to destroy the previous resource
+		 * @return the previous resource, or {@code null}
+		 */
 		public R upload(String path, Supplier<R> resourceSupplier, boolean destroy) {
 			return upload(getNestedPartition(path), path, resourceSupplier, destroy);
 		}
@@ -328,15 +480,35 @@ public class Cache {
 			return retrievePartition(partion, partitionIndex, path);
 		}
 
+		/**
+		 * Returns the resource stored for a path, storing it first, if it is absent, from a supplier.
+		 *
+		 * @param path the path
+		 * @param resourceSupplier the supplier of the resource; a {@code null} resource is not stored
+		 * @return the resource, or {@code null}
+		 */
 		public R getOrUploadIfAbsent(String path, Supplier<R> resourceSupplier) {
 			Map<String, R> nestedPartition = getNestedPartition(path);
 			return getOrUploadIfAbsent(nestedPartition, path, resourceSupplier);
 		}
 
+		/**
+		 * Returns the resource stored for a path.
+		 *
+		 * @param path the path
+		 * @return the resource, or {@code null} if it is absent
+		 */
 		public R get(String path) {
 			return getOrUploadIfAbsent(path, null);
 		}
 
+		/**
+		 * Removes the resource stored for a path, destroying it if requested.
+		 *
+		 * @param path the path
+		 * @param destroy {@code true} to destroy the resource
+		 * @return the resource removed, or {@code null}
+		 */
 		public R remove(String path, boolean destroy) {
 			Map<String, R> nestedPartition = getNestedPartition(path);
 			R item = Synchronizer.execute(instanceId + "_mutexManagerForLoadedResources_" + path, () -> {
@@ -349,6 +521,11 @@ public class Cache {
 			return item;
 		}
 
+		/**
+		 * Returns the number of resources stored.
+		 *
+		 * @return the number of resources
+		 */
 		public int getLoadedResourcesCount() {
 			return getLoadedResourcesCount(resources);
 		}
@@ -390,10 +567,20 @@ public class Cache {
 			partitions.clear();
 		}
 
+		/**
+		 * Performs an action on each resource of the cache.
+		 *
+		 * @param itemConsumer the action, which receives the path and the resource
+		 */
 		public void iterate(BiConsumer<String, R> itemConsumer) {
 			iterate(false, itemConsumer, new AtomicReference<>());
 		}
 
+		/**
+		 * Performs an action on each resource of the cache, in parallel.
+		 *
+		 * @param itemConsumer the action, which receives the path and the resource
+		 */
 		public void iterateParallel(BiConsumer<String, R> itemConsumer) {
 			iterate(true, itemConsumer, new AtomicReference<>());
 		}
@@ -443,6 +630,12 @@ public class Cache {
 	}
 
 
+	/**
+	 * Clears all the caches, except the excluded ones, in background, and waits for the end of the cleaning.
+	 *
+	 * @param destroyItems {@code true} to destroy the resources removed
+	 * @param excluded the caches not to clear, such as {@link #pathForContents}
+	 */
 	public void clear(boolean destroyItems, Object... excluded) {
 		Set<Object> toBeExcluded = (excluded != null) && (excluded.length > 0) ?
 			new HashSet<>(Arrays.asList(excluded)) :

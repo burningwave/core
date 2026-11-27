@@ -38,10 +38,18 @@ import java.util.function.BiConsumer;
 import java.util.function.Supplier;
 
 
+/**
+ * A repository of loggers that writes to SLF4J, through an SLF4J logger for each name.
+ */
 public class SLF4JManagedLoggerRepository extends ManagedLogger.Repository.Abst {
 	private Map<String, Map.Entry<org.slf4j.Logger, LoggingLevel.Mutable>> loggers;
 
 
+	/**
+	 * Creates the repository.
+	 *
+	 * @param properties the configuration properties
+	 */
 	public SLF4JManagedLoggerRepository(Map<?, ?> properties) {
 		super(properties);
 	}

@@ -30,6 +30,10 @@ package org.burningwave.core;
 
 import org.burningwave.core.iterable.Properties;
 
+/**
+ * The base interface of the components of the library: a component can be closed and cleared, it can listen to the
+ * changes of the configuration properties, and it can keep files in its temporary folder.
+ */
 public interface Component extends Closeable, Cleanable, Properties.Listener, Memorizer {
 
 

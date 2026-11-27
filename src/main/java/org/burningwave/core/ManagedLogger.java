@@ -47,80 +47,210 @@ import org.burningwave.core.iterable.IterableObjectHelper.ResolveConfig;
 import org.burningwave.core.iterable.Properties.Event;
 
 
+/**
+ * An object that writes its logs through the {@link Repository} of the library, supplied by
+ * {@link org.burningwave.core.assembler.StaticComponentContainer#ManagedLoggerRepository}, with the name of its class
+ * as the name of the logger. The messages can contain {@code {}} placeholders, which are replaced by the arguments.
+ */
 public interface ManagedLogger {
 
+	/**
+	 * Logs a message at the trace level.
+	 *
+	 * @param message the message
+	 */
 	default void logTrace(String message) {
 		ManagedLoggerRepository.logTrace(getClass()::getName, message);
 	}
 
+	/**
+	 * Logs a message at the trace level, replacing its placeholders with the arguments.
+	 *
+	 * @param message the message
+	 * @param arguments the values of the placeholders
+	 */
 	default void logTrace(String message, Object... arguments) {
 		ManagedLoggerRepository.logTrace(getClass()::getName, message, arguments);
 	}
 
+	/**
+	 * Logs a message at the debug level.
+	 *
+	 * @param message the message
+	 */
 	default void logDebug(String message) {
 		ManagedLoggerRepository.logDebug(getClass()::getName, message);
 	}
 
+	/**
+	 * Logs a message at the debug level, replacing its placeholders with the arguments.
+	 *
+	 * @param message the message
+	 * @param arguments the values of the placeholders
+	 */
 	default void logDebug(String message, Object... arguments) {
 		ManagedLoggerRepository.logDebug(getClass()::getName, message, arguments);
 	}
 
+	/**
+	 * Logs a message at the info level.
+	 *
+	 * @param message the message
+	 */
 	default void logInfo(String message) {
 		ManagedLoggerRepository.logInfo(getClass()::getName, message);
 	}
 
+	/**
+	 * Logs a message at the info level, replacing its placeholders with the arguments.
+	 *
+	 * @param message the message
+	 * @param arguments the values of the placeholders
+	 */
 	default void logInfo(String message, Object... arguments) {
 		ManagedLoggerRepository.logInfo(getClass()::getName, message, arguments);
 	}
 
+	/**
+	 * Logs a message at the warn level.
+	 *
+	 * @param message the message
+	 */
 	default void logWarn(String message) {
 		ManagedLoggerRepository.logWarn(getClass()::getName, message);
 	}
 
+	/**
+	 * Logs a message at the warn level, replacing its placeholders with the arguments.
+	 *
+	 * @param message the message
+	 * @param arguments the values of the placeholders
+	 */
 	default void logWarn(String message, Object... arguments) {
 		ManagedLoggerRepository.logWarn(getClass()::getName, message, arguments);
 	}
 
+	/**
+	 * Logs a message and an exception at the error level, replacing the placeholders of the message with the arguments.
+	 *
+	 * @param message the message
+	 * @param exc the exception
+	 * @param arguments the values of the placeholders
+	 */
 	default void logError(String message, Throwable exc, Object... arguments) {
 		ManagedLoggerRepository.logError(getClass()::getName, message, exc, arguments);
 	}
 
+	/**
+	 * Logs a message at the error level, replacing its placeholders with the arguments.
+	 *
+	 * @param message the message
+	 * @param arguments the values of the placeholders
+	 */
 	default void logError(String message, Object... arguments) {
 		ManagedLoggerRepository.logError(getClass()::getName, message, arguments);
 	}
 
+	/**
+	 * Logs a message and an exception at the error level.
+	 *
+	 * @param message the message
+	 * @param exc the exception
+	 */
 	default void logError(String message, Throwable exc) {
 		ManagedLoggerRepository.logError(getClass()::getName, message, exc);
 	}
 
+	/**
+	 * Logs a message at the error level.
+	 *
+	 * @param message the message
+	 */
 	default void logError(String message) {
 		ManagedLoggerRepository.logError(() -> this.getClass().getName(), message);
 	}
 
+	/**
+	 * Logs an exception at the error level, with the message {@code Exception occurred}.
+	 *
+	 * @param exc the exception
+	 */
 	default void logError(Throwable exc) {
 		ManagedLoggerRepository.logError(() -> this.getClass().getName(), exc);
 	}
 
 
+	/**
+	 * A repository of loggers, each with a name, usually the name of a class, and with its own enabled levels, all of
+	 * them by default. The messages can contain {@code {}} placeholders, which are replaced by the arguments, and they
+	 * are preceded by the name of the file and the line of the caller.
+	 * <p>
+	 * The repository of the library is supplied by
+	 * {@link org.burningwave.core.assembler.StaticComponentContainer#ManagedLoggerRepository}: it writes to SLF4J,
+	 * through a {@link SLF4JManagedLoggerRepository}, if SLF4J is in the class path, otherwise to the standard output
+	 * and error streams, through a {@link SimpleManagedLoggerRepository}.
+	 */
 	public static interface Repository extends Closeable {
+		/**
+		 * The configuration of the repository of the loggers.
+		 */
 		public static abstract class Configuration {
 
+			/**
+			 * The keys of the configuration properties of the repository of the loggers.
+			 */
 			public static abstract class Key {
 
+				/**
+				 * The key of the property that sets the repository: {@code autodetect}, the default value, selects
+				 * SLF4J if it is in the class path, otherwise the standard output and error streams, while another
+				 * value is the name of a class that implements {@link Repository} and has a constructor that receives
+				 * the configuration properties as a {@link Map}.
+				 */
 				public static final String TYPE = "managed-logger.repository";
+				/**
+				 * The key of the property that enables the logging, by default {@code true}.
+				 */
 				public static final String ENABLED_FLAG = "managed-logger.repository.enabled";
 
 				private static final String LOGGING_LEVEL_FLAG_PREFIX = "managed-logger.repository.logging";
 				private static final String LOGGING_LEVEL_DISABLED_FLAG_SUFFIX = "disabled-for";
 
+				/**
+				 * The key of the property that lists, separated by semicolons, the names of the loggers for which all
+				 * the levels are disabled.
+				 */
 				public static final String ALL_LOGGING_LEVEL_DISABLED_FOR = LOGGING_LEVEL_FLAG_PREFIX + ".all-levels." + LOGGING_LEVEL_DISABLED_FLAG_SUFFIX;
+				/**
+				 * The key of the property that lists, separated by semicolons, the names of the loggers for which the
+				 * trace level is disabled.
+				 */
 				public static final String TRACE_LOGGING_DISABLED_FOR = LOGGING_LEVEL_FLAG_PREFIX + ".trace." + LOGGING_LEVEL_DISABLED_FLAG_SUFFIX;
+				/**
+				 * The key of the property that lists, separated by semicolons, the names of the loggers for which the
+				 * debug level is disabled.
+				 */
 				public static final String DEBUG_LOGGING_DISABLED_FOR = LOGGING_LEVEL_FLAG_PREFIX + ".debug." + LOGGING_LEVEL_DISABLED_FLAG_SUFFIX;
+				/**
+				 * The key of the property that lists, separated by semicolons, the names of the loggers for which the
+				 * info level is disabled.
+				 */
 				public static final String INFO_LOGGING_DISABLED_FOR = LOGGING_LEVEL_FLAG_PREFIX + ".info." + LOGGING_LEVEL_DISABLED_FLAG_SUFFIX;
+				/**
+				 * The key of the property that lists, separated by semicolons, the names of the loggers for which the
+				 * warn level is disabled: by default the class loaders of the library.
+				 */
 				public static final String WARN_LOGGING_DISABLED_FOR = LOGGING_LEVEL_FLAG_PREFIX + ".warn." + LOGGING_LEVEL_DISABLED_FLAG_SUFFIX;
+				/**
+				 * The key of the property that lists, separated by semicolons, the names of the loggers for which the
+				 * error level is disabled.
+				 */
 				public static final String ERROR_LOGGING_DISABLED_FOR = LOGGING_LEVEL_FLAG_PREFIX + ".error." + LOGGING_LEVEL_DISABLED_FLAG_SUFFIX;
 			}
 
+			/**
+			 * The default values of the configuration properties of the repository of the loggers.
+			 */
 			public final static Map<String, Object> DEFAULT_VALUES;
 
 			static {
@@ -144,6 +274,13 @@ public interface ManagedLogger {
 			}
 		}
 
+		/**
+		 * Creates the repository set by the {@link Configuration.Key#TYPE} property: if it cannot be created, it throws
+		 * an {@link Exception}, even though it does not declare it.
+		 *
+		 * @param config the configuration properties
+		 * @return the new repository
+		 */
 		public static ManagedLogger.Repository create(
 			Map<?, ?> config
 		) {
@@ -177,52 +314,194 @@ public interface ManagedLogger {
 			}
 		}
 
+		/**
+		 * Sets the levels enabled for some loggers, replacing the current ones.
+		 *
+		 * @param logLevel the levels to enable
+		 * @param classNames the names of the loggers
+		 */
 		public void setLoggingLevelFor(LoggingLevel logLevel, String... classNames);
 
+		/**
+		 * Sets the flags of the levels enabled for the logger of a class, replacing the current ones.
+		 *
+		 * @param cls the class
+		 * @param flag the flags, combined from the constants of {@link LoggingLevel}
+		 */
 		public void setLoggingLevelFlags(Class<?> cls, Integer flag);
 
+		/**
+		 * Returns the flags of the levels enabled for the logger of a class.
+		 *
+		 * @param cls the class
+		 * @return the flags, combined from the constants of {@link LoggingLevel}
+		 */
 		public Integer getLoggingLevelFlags(Class<?> cls);
 
+		/**
+		 * Enables some levels for some loggers, keeping the other enabled levels.
+		 *
+		 * @param logLevel the levels to enable
+		 * @param classNames the names of the loggers
+		 */
 		public void addLoggingLevelFor(LoggingLevel logLevel, String... classNames);
 
+		/**
+		 * Disables some levels for some loggers.
+		 *
+		 * @param logLevel the levels to disable
+		 * @param classNames the names of the loggers
+		 */
 		public void removeLoggingLevelFor(LoggingLevel logLevel, String... classNames);
 
+		/**
+		 * Tells whether the logging is enabled.
+		 *
+		 * @return {@code true} if the logging is enabled
+		 */
 		public boolean isEnabled();
 
+		/**
+		 * Disables the logging of all the loggers.
+		 */
 		public void disableLogging();
 
+		/**
+		 * Enables the logging, with the levels enabled for each logger.
+		 */
 		public void enableLogging();
 
+		/**
+		 * Disables all the levels of a logger.
+		 *
+		 * @param clientName the name of the logger
+		 */
 		public void disableLogging(String clientName);
 
+		/**
+		 * Enables all the levels of a logger.
+		 *
+		 * @param clientName the name of the logger
+		 */
 		public void enableLogging(String clientName);
 
+		/**
+		 * Logs a message at the error level, replacing its placeholders with the arguments.
+		 *
+		 * @param clientNameSupplier the supplier of the name of the logger, usually the name of a class
+		 * @param message the message
+		 * @param arguments the values of the placeholders
+		 */
 		public void logError(Supplier<String> clientNameSupplier, String message, Object... arguments);
 
+		/**
+		 * Logs a message and an exception at the error level, replacing the placeholders of the message with the
+		 * arguments.
+		 *
+		 * @param clientNameSupplier the supplier of the name of the logger, usually the name of a class
+		 * @param message the message
+		 * @param exc the exception
+		 * @param arguments the values of the placeholders
+		 */
 		public void logError(Supplier<String> clientNameSupplier, String message, Throwable exc, Object... arguments);
 
+		/**
+		 * Logs a message and an exception at the error level.
+		 *
+		 * @param clientNameSupplier the supplier of the name of the logger, usually the name of a class
+		 * @param message the message
+		 * @param exc the exception
+		 */
 		public void logError(Supplier<String> clientNameSupplier, String message, Throwable exc);
 
+		/**
+		 * Logs a message at the error level.
+		 *
+		 * @param clientNameSupplier the supplier of the name of the logger, usually the name of a class
+		 * @param message the message
+		 */
 		public void logError(Supplier<String> clientNameSupplier, String message);
 
+		/**
+		 * Logs an exception at the error level, with the message {@code Exception occurred}.
+		 *
+		 * @param clientNameSupplier the supplier of the name of the logger, usually the name of a class
+		 * @param exc the exception
+		 */
 		public void logError(Supplier<String> clientNameSupplier, Throwable exc);
 
+		/**
+		 * Logs a message at the debug level.
+		 *
+		 * @param clientNameSupplier the supplier of the name of the logger, usually the name of a class
+		 * @param message the message
+		 */
 		public void logDebug(Supplier<String> clientNameSupplier, String message);
 
+		/**
+		 * Logs a message at the debug level, replacing its placeholders with the arguments.
+		 *
+		 * @param clientNameSupplier the supplier of the name of the logger, usually the name of a class
+		 * @param message the message
+		 * @param arguments the values of the placeholders
+		 */
 		public void logDebug(Supplier<String> clientNameSupplier, String message, Object... arguments);
 
+		/**
+		 * Logs a message at the info level.
+		 *
+		 * @param clientNameSupplier the supplier of the name of the logger, usually the name of a class
+		 * @param message the message
+		 */
 		public void logInfo(Supplier<String> clientNameSupplier, String message);
 
+		/**
+		 * Logs a message at the info level, replacing its placeholders with the arguments.
+		 *
+		 * @param clientNameSupplier the supplier of the name of the logger, usually the name of a class
+		 * @param message the message
+		 * @param arguments the values of the placeholders
+		 */
 		public void logInfo(Supplier<String> clientNameSupplier, String message, Object... arguments);
 
+		/**
+		 * Logs a message at the warn level.
+		 *
+		 * @param clientNameSupplier the supplier of the name of the logger, usually the name of a class
+		 * @param message the message
+		 */
 		public void logWarn(Supplier<String> clientNameSupplier, String message);
 
+		/**
+		 * Logs a message at the warn level, replacing its placeholders with the arguments.
+		 *
+		 * @param clientNameSupplier the supplier of the name of the logger, usually the name of a class
+		 * @param message the message
+		 * @param arguments the values of the placeholders
+		 */
 		public void logWarn(Supplier<String> clientNameSupplier, String message, Object... arguments);
 
+		/**
+		 * Logs a message at the trace level.
+		 *
+		 * @param clientNameSupplier the supplier of the name of the logger, usually the name of a class
+		 * @param message the message
+		 */
 		public void logTrace(Supplier<String> clientNameSupplier, String message);
 
+		/**
+		 * Logs a message at the trace level, replacing its placeholders with the arguments.
+		 *
+		 * @param clientNameSupplier the supplier of the name of the logger, usually the name of a class
+		 * @param message the message
+		 * @param arguments the values of the placeholders
+		 */
 		public void logTrace(Supplier<String> clientNameSupplier, String message, Object... arguments);
 
+		/**
+		 * The base class of the repositories: it enables the logging and disables the levels of the loggers as the
+		 * configuration properties set, and it listens to their changes.
+		 */
 		public static abstract class Abst implements Repository, org.burningwave.core.iterable.Properties.Listener  {
 			boolean isEnabled;
 			String instanceId;
@@ -251,6 +530,18 @@ public interface ManagedLogger {
 				);
 			}
 
+			/**
+			 * Enables the logging, or applies again the levels disabled by the configuration, when the related
+			 * properties change.
+			 *
+			 * @param <K> the type of the keys of the properties
+			 * @param <V> the type of the values of the properties
+			 * @param properties the properties that changed
+			 * @param event the kind of change
+			 * @param key the key of the property that changed
+			 * @param newValue the new value of the property
+			 * @param oldValue the previous value of the property
+			 */
 			@Override
 			public <K, V> void processChangeNotification(org.burningwave.core.iterable.Properties properties, Event event,
 					K key, V newValue, V oldValue) {
@@ -279,6 +570,13 @@ public interface ManagedLogger {
 				);
 			}
 
+			/**
+			 * Disables some levels for the loggers listed, separated by semicolons, in a configuration property.
+			 *
+			 * @param properties the configuration properties
+			 * @param configKey the key of the property that lists the loggers
+			 * @param loggingLevels the levels to disable
+			 */
 			protected void removeLoggingLevels(Map<?, ?> properties, String configKey, LoggingLevel... loggingLevels) {
 				String loggerDisabledFor = (String)properties.get(configKey);
 				if (loggerDisabledFor != null) {
@@ -288,6 +586,13 @@ public interface ManagedLogger {
 				}
 			}
 
+			/**
+			 * Enables some levels for the loggers listed, separated by semicolons, in a configuration property.
+			 *
+			 * @param properties the configuration properties
+			 * @param configKey the key of the property that lists the loggers
+			 * @param loggingLevels the levels to enable
+			 */
 			protected void addLoggingLevels(Properties properties, String configKey, LoggingLevel... loggingLevels) {
 				String loggerEnabledFor = properties.getProperty(configKey);
 				if (loggerEnabledFor != null) {

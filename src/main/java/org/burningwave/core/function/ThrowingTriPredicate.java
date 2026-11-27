@@ -32,20 +32,56 @@ package org.burningwave.core.function;
 import java.util.Objects;
 
 
+/**
+ * A predicate of three arguments that can throw an exception.
+ *
+ * @param <P0> the type of the first argument
+ * @param <P1> the type of the second argument
+ * @param <P2> the type of the third argument
+ * @param <E> the type of the exception that can be thrown
+ */
 @FunctionalInterface
 public interface ThrowingTriPredicate<P0, P1, P2, E extends Throwable> {
 
+    /**
+     * Evaluates the predicate.
+     *
+     * @param p0 the first argument
+     * @param p1 the second argument
+     * @param p2 the third argument
+     * @return {@code true} if the arguments match the predicate
+     * @throws Throwable if the predicate throws it
+     */
     boolean test(P0 p0, P1 p1, P2 p2) throws Throwable;
 
+    /**
+     * Returns a predicate that is the short-circuiting logical AND of this predicate and another one.
+     *
+     * @param other the other predicate
+     * @return the composed predicate
+     * @throws NullPointerException if {@code other} is {@code null}
+     */
     default ThrowingTriPredicate<P0, P1, P2, E> and(ThrowingTriPredicate<? super P0, ? super P1, ? super P2, ? extends E> other) {
         Objects.requireNonNull(other);
         return (P0 p0, P1 p1, P2 p2) -> test(p0, p1, p2) && other.test(p0, p1, p2);
     }
 
+    /**
+     * Returns a predicate that is the logical negation of this predicate.
+     *
+     * @return the negated predicate
+     */
     default ThrowingTriPredicate<P0, P1, P2, E> negate() {
         return (P0 p0, P1 p1, P2 p2) -> !test(p0, p1, p2);
     }
 
+    /**
+     * Returns a predicate that is the short-circuiting logical OR of this predicate and another one.
+     *
+     * @param other the other predicate
+     * @return the composed predicate
+     * @throws NullPointerException if {@code other} is {@code null}
+     */
     default ThrowingTriPredicate<P0, P1, P2, E> or(ThrowingTriPredicate<? super P0, ? super P1, ? super P2, ? extends E> other) {
         Objects.requireNonNull(other);
         return (P0 p0, P1 p1, P2 p2) -> test(p0, p1, p2) || other.test(p0, p1, p2);

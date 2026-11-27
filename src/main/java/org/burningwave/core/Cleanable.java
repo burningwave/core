@@ -32,12 +32,27 @@ import static org.burningwave.core.assembler.StaticComponentContainer.Strings;
 
 import org.burningwave.core.concurrent.QueuedTaskExecutor;
 
+/**
+ * An object whose content can be cleared, also in background: the default implementations of the methods throw an
+ * {@link UnsupportedOperationException}.
+ */
 public interface Cleanable {
 
+	/**
+	 * Clears the content of the object.
+	 *
+	 * @throws UnsupportedOperationException if the class of the object does not implement the method
+	 */
 	public default void clear() {
 		throw new UnsupportedOperationException(Strings.compile("Method is not defined by class {} and its super classes", getClass().getName()));
 	}
 
+	/**
+	 * Clears the content of the object in background.
+	 *
+	 * @return the task that clears the content
+	 * @throws UnsupportedOperationException if the class of the object does not implement the method
+	 */
 	public default QueuedTaskExecutor.Task clearInBackground() {
 		throw new UnsupportedOperationException(Strings.compile("Method is not defined by class {} and its super classes", getClass().getName()));
 	}

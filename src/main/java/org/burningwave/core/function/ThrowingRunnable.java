@@ -30,11 +30,28 @@ package org.burningwave.core.function;
 
 import java.util.Objects;
 
+/**
+ * An operation without arguments and without result, that can throw an exception.
+ *
+ * @param <E> the type of the exception that can be thrown
+ */
 @FunctionalInterface
 public interface ThrowingRunnable<E extends Throwable> {
 
+    /**
+     * Performs the operation.
+     *
+     * @throws E if the operation throws it
+     */
     public abstract void run() throws E;
 
+    /**
+     * Returns an operation that performs this operation and then another one.
+     *
+     * @param after the operation to perform after this one
+     * @return the composed operation
+     * @throws NullPointerException if {@code after} is {@code null}
+     */
     default ThrowingRunnable<E> andThen(ThrowingRunnable<E> after) {
         Objects.requireNonNull(after);
         return () -> {

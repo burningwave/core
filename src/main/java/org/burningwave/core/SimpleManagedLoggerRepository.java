@@ -40,10 +40,19 @@ import java.util.function.Supplier;
 
 import org.burningwave.core.ManagedLogger.Repository;
 
+/**
+ * A repository of loggers that writes to the standard output stream and, for the errors, to the standard error stream:
+ * each line contains the date, the name of the thread, the name of the logger and the message.
+ */
 public class SimpleManagedLoggerRepository extends Repository.Abst {
 	private Map<String, LoggingLevel.Mutable> loggers;
 	private SimpleDateFormat dateFormat;
 
+	/**
+	 * Creates the repository.
+	 *
+	 * @param properties the configuration properties
+	 */
 	public SimpleManagedLoggerRepository(Map<?, ?> properties) {
 		super(properties);
 		dateFormat = new SimpleDateFormat("yyyy-MM-dd hh:mm:ss.SSS");

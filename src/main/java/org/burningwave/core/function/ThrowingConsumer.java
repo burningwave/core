@@ -30,11 +30,30 @@ package org.burningwave.core.function;
 
 import java.util.Objects;
 
+/**
+ * An operation that receives one argument and returns no result, and that can throw an exception.
+ *
+ * @param <T> the type of the argument
+ * @param <E> the type of the exception that can be thrown
+ */
 @FunctionalInterface
 public interface ThrowingConsumer<T, E extends Throwable> {
 
+    /**
+     * Performs the operation.
+     *
+     * @param t the argument
+     * @throws E if the operation throws it
+     */
     void accept(T t) throws E;
 
+    /**
+     * Returns an operation that performs this operation and then another one with the same arguments.
+     *
+     * @param after the operation to perform after this one
+     * @return the composed operation
+     * @throws NullPointerException if {@code after} is {@code null}
+     */
     default ThrowingConsumer<T, E> andThen(ThrowingConsumer<? super T, ? extends E> after) {
         Objects.requireNonNull(after);
         return (T t) -> { accept(t); after.accept(t); };

@@ -31,11 +31,39 @@ package org.burningwave.core.function;
 import java.util.Objects;
 import java.util.function.Function;
 
+/**
+ * A function that receives five arguments and produces a result.
+ *
+ * @param <P0> the type of the first argument
+ * @param <P1> the type of the second argument
+ * @param <P2> the type of the third argument
+ * @param <P3> the type of the fourth argument
+ * @param <P4> the type of the fifth argument
+ * @param <R> the type of the result
+ */
 @FunctionalInterface
 public interface PentaFunction<P0, P1, P2, P3, P4, R> {
 
+    /**
+     * Applies the function.
+     *
+     * @param p0 the first argument
+     * @param p1 the second argument
+     * @param p2 the third argument
+     * @param p3 the fourth argument
+     * @param p4 the fifth argument
+     * @return the result
+     */
     R apply(P0 p0, P1 p1, P2 p2, P3 p3, P4 p4);
 
+    /**
+     * Returns a function that applies this function and then another function to its result.
+     *
+     * @param <V> the type of the result of the composed function
+     * @param after the function to apply to the result
+     * @return the composed function
+     * @throws NullPointerException if {@code after} is {@code null}
+     */
     default <V> PentaFunction<P0, P1, P2, P3, P4, V> andThen(Function<? super R, ? extends V> after) {
     	Objects.requireNonNull(after);
     	return (P0 p0, P1 p1, P2 p2, P3 p3, P4 p4) -> after.apply(apply(p0, p1, p2, p3, p4));

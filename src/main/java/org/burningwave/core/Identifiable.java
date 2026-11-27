@@ -30,12 +30,27 @@ package org.burningwave.core;
 
 import static org.burningwave.core.assembler.StaticComponentContainer.Objects;
 
+/**
+ * An object with an id made of the name of its class and of its identity hash code.
+ */
 public interface Identifiable {
 
+	/**
+	 * Returns the id of the object: the name of its class followed by {@code @} and its identity hash code.
+	 *
+	 * @return the id of the object
+	 */
 	default public String getId() {
 		return Objects.getId(this);
 	}
 
+	/**
+	 * Returns the id of an operation on this object, used for example as the id of a mutex: the
+	 * {@linkplain #getId() id} of the object followed by an underscore and the name of the operation.
+	 *
+	 * @param operation the name of the operation
+	 * @return the id of the operation
+	 */
 	default public String getOperationId(String operation) {
 		return Objects.getId(this) + "_" + operation;
 	}

@@ -32,10 +32,20 @@ package org.burningwave.core.function;
 import java.util.Objects;
 
 
+/**
+ * A {@link java.lang.Runnable} that can be composed with another one.
+ */
 @FunctionalInterface
 public interface Runnable extends java.lang.Runnable {
 
 
+    /**
+     * Returns an operation that performs this operation and then another one.
+     *
+     * @param after the operation to perform after this one
+     * @return the composed operation
+     * @throws NullPointerException if {@code after} is {@code null}
+     */
     default Runnable andThen(java.lang.Runnable after) {
         Objects.requireNonNull(after);
         return () -> {
