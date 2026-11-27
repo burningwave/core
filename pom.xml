@@ -95,8 +95,7 @@
 		<jakarta.validation.version>2.0.2</jakarta.validation.version>
 		<junit-jupiter.version>5.10.0</junit-jupiter.version>
 		<junit.version>1.10.0</junit.version>
-		<burningwave-jvm-driver.version>8.20.1</burningwave-jvm-driver.version>
-		<io_github_toolfactory-jvm-driver.version>9.10.1</io_github_toolfactory-jvm-driver.version>
+		<io_github_toolfactory-jvm-driver.version>10.1.1</io_github_toolfactory-jvm-driver.version>
 		<central-publishing-maven-plugin.version>0.8.0</central-publishing-maven-plugin.version>
 		<maven-antrun-plugin.version>3.1.0</maven-antrun-plugin.version>
 		<maven-bundle-plugin.version>5.1.9</maven-bundle-plugin.version>
@@ -125,12 +124,6 @@
 
 	<dependencies>
 		
-		<dependency>
-			<groupId>org.burningwave</groupId>
-			<artifactId>jvm-driver</artifactId>
-			<version>${burningwave-jvm-driver.version}</version>
-		</dependency>
-
 		<dependency>
 			<groupId>io.github.toolfactory</groupId>
 			<artifactId>jvm-driver</artifactId>
@@ -288,8 +281,7 @@
 							javax.tools,
 							io.github.toolfactory.jvm;version="${io_github_toolfactory-jvm-driver.version}",
 							io.github.toolfactory.jvm.util;version="${io_github_toolfactory-jvm-driver.version}",
-							org.slf4j;version="1.7.0";resolution:=optional,
-							org.burningwave.jvm;version="${burningwave-jvm-driver.version}";resolution:=optional
+							org.slf4j;version="1.7.0";resolution:=optional
 						</Import-Package>
 						<Multi-Release>true</Multi-Release>
     					<_dsannotations>*</_dsannotations><!-- Enable processing of OSGI DS component annotations -->

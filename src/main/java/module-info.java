@@ -32,7 +32,7 @@ module org.burningwave.core {
     requires java.compiler;
     requires jdk.unsupported;
     requires transitive io.github.toolfactory.jvm;
-    requires transitive org.burningwave.jvm;
+    requires transitive org.burningwave.jni;
     requires static org.slf4j;
 
     exports org.burningwave.core;

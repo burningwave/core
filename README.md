@@ -1177,9 +1177,9 @@ iterable-object-helper.parallel-iteration.applicability.output-collection-enable
 #This property is optional and it is possible to use a custom JVM Driver which implements
 #the io.github.toolfactory.jvm.Driver interface.
 #Other possible values are: io.github.toolfactory.jvm.DefaultDriver, 
-#org.burningwave.jvm.HybridDriver, org.burningwave.jvm.NativeDriver
+#io.github.toolfactory.jvm.HybridDriver, io.github.toolfactory.jvm.NativeDriver
 jvm.driver.type=\
-	org.burningwave.jvm.DynamicDriver
+	io.github.toolfactory.jvm.DynamicDriver
 jvm.driver.init=\
 	false
 #With this value the library will search if org.slf4j.Logger is present and, in this case,
