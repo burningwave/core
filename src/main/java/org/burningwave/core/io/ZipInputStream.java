@@ -49,6 +49,12 @@ import java.util.zip.ZipException;
 import org.burningwave.core.function.Executor;
 import org.burningwave.core.io.ZipInputStream.Entry.Attached;
 
+/**
+ * The {@link IterableZipContainer} that reads the entries of an archive in sequence, as a
+ * {@link java.util.zip.ZipInputStream} does: the content of an entry can only be loaded while it is the current entry,
+ * unless it is already in the cache of the contents. It is created by the {@code create} methods of
+ * {@link IterableZipContainer}.
+ */
 @SuppressWarnings("unchecked")
 public class ZipInputStream extends java.util.zip.ZipInputStream implements IterableZipContainer {
 	String absolutePath;
@@ -115,6 +121,11 @@ public class ZipInputStream extends java.util.zip.ZipInputStream implements Iter
 		return byteBufferInputStream.toByteBuffer();
 	}
 
+	/**
+	 * Returns a copy of the content of the archive.
+	 *
+	 * @return the content of the archive
+	 */
 	public byte[] toByteArray() {
 		return BufferHandler.toByteArray(toByteBuffer());
 	}
@@ -146,10 +157,23 @@ public class ZipInputStream extends java.util.zip.ZipInputStream implements Iter
 		return currentZipEntry;
 	}
 
+	/**
+	 * Moves to the next entry, which becomes the current one, without loading its content, and returns it as a
+	 * {@link Entry.Detached}, which can load its content also after the iteration has moved on.
+	 *
+	 * @return the next entry, or {@code null} if there are no more entries
+	 */
 	public synchronized IterableZipContainer.Entry getNextEntryAsDetached() {
 		return getNextEntryAsDetached(zEntry -> false);
 	}
 
+	/**
+	 * Moves to the next entry, which becomes the current one, loads its content if a predicate is satisfied, and
+	 * returns it as a {@link Entry.Detached}, which can load its content also after the iteration has moved on.
+	 *
+	 * @param loadZipEntryData the predicate that tells whether to load the content of the entry
+	 * @return the next entry, or {@code null} if there are no more entries
+	 */
 	public IterableZipContainer.Entry getNextEntryAsDetached(Predicate<IterableZipContainer.Entry> loadZipEntryData) {
 		return Optional.ofNullable(
 			getNextEntry(loadZipEntryData)).map(zipEntry ->	((Attached) zipEntry).convert()
@@ -163,6 +187,12 @@ public class ZipInputStream extends java.util.zip.ZipInputStream implements Iter
 		return currentZipEntry;
 	}
 
+	/**
+	 * Returns the current entry as a {@link Entry.Detached}, which can load its content also after the iteration has
+	 * moved on.
+	 *
+	 * @return the current entry, detached from the iteration
+	 */
 	public IterableZipContainer.Entry convertCurrentZipEntry() {
 		return ((Attached)getCurrentZipEntry()).convert();
 	}
@@ -181,6 +211,9 @@ public class ZipInputStream extends java.util.zip.ZipInputStream implements Iter
 		}
 	}
 
+	/**
+	 * Closes the current entry and the stream: an {@link IOException} is thrown even though it is not declared.
+	 */
 	@Override
 	public void close() {
 		closeEntry();
@@ -190,8 +223,16 @@ public class ZipInputStream extends java.util.zip.ZipInputStream implements Iter
 		this.byteBufferInputStream = null;
 	}
 
+	/**
+	 * An entry of a {@link ZipInputStream}. The {@link Attached} entries, returned during the iteration, can load their
+	 * content only while they are the current entry, while the {@link Detached} entries can load it at any time.
+	 */
 	public static interface Entry extends IterableZipContainer.Entry {
 
+		/**
+		 * An entry returned during the iteration of a {@link ZipInputStream}: it can load its content only while it is
+		 * the current entry of the stream, unless the content is already in the cache of the contents.
+		 */
 		static class Attached extends java.util.zip.ZipEntry implements Entry {
 			private ZipInputStream zipInputStream;
 			private String absolutePath;
@@ -248,6 +289,12 @@ public class ZipInputStream extends java.util.zip.ZipInputStream implements Iter
 				return absolutePath = Paths.clean(zipInputStream.getAbsolutePath() + "/" + getName());
 			}
 
+			/**
+			 * Returns the size of the content of the entry: if the archive does not store it, the content is loaded to
+			 * compute it.
+			 *
+			 * @return the size of the content
+			 */
 			@Override
 			public long getSize() {
 				long size = super.getSize();
@@ -279,12 +326,25 @@ public class ZipInputStream extends java.util.zip.ZipInputStream implements Iter
 				return loadContent();
 			}
 
+			/**
+			 * Returns this entry as a {@link Detached} entry, which can load its content also after the iteration has
+			 * moved on.
+			 *
+			 * @return the detached entry
+			 */
 			public IterableZipContainer.Entry convert() {
 				return new Entry.Detached(
 					this
 				);
 			}
 
+			/**
+			 * Writes the content of the entry, if it is a file, into a folder, at the relative path given by the name
+			 * of the entry, creating the folders that contain it. An {@link java.io.IOException} is thrown even though
+			 * it is not declared.
+			 *
+			 * @param folder the destination folder
+			 */
 			public void unzipToFolder(File folder) {
 				File destinationFilePath = new File(folder.getAbsolutePath(), this.getName());
 				int defaultBufferSize = BufferHandler.getDefaultBufferSize();
@@ -317,6 +377,11 @@ public class ZipInputStream extends java.util.zip.ZipInputStream implements Iter
 			}
 		}
 
+		/**
+		 * An entry that does not depend on the iteration of its stream: it keeps a copy of the container of its
+		 * archive, with which it loads its content, by searching the entry, when the content is not in the cache of the
+		 * contents.
+		 */
 		public static class Detached implements Entry {
 			private String name;
 			private String cleanedName;
@@ -388,6 +453,9 @@ public class ZipInputStream extends java.util.zip.ZipInputStream implements Iter
 				return name.endsWith("/");
 			}
 
+			/**
+			 * Releases the entry and closes its copy of the container.
+			 */
 			@Override
 			public void close() {
 				name = null;

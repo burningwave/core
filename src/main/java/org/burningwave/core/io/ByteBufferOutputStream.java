@@ -36,18 +36,36 @@ import java.io.OutputStream;
 import java.nio.ByteBuffer;
 
 
+/**
+ * An output stream that writes into a {@link ByteBuffer}, which grows when it does not have enough room: in that case
+ * the content is copied into a bigger buffer, allocated in the way set for the
+ * {@link org.burningwave.core.assembler.StaticComponentContainer#BufferHandler BufferHandler}, which takes the place of
+ * the previous one.
+ */
 public class ByteBufferOutputStream extends OutputStream {
 
     private Integer initialCapacity;
     private Integer initialPosition;
     private ByteBuffer buffer;
 
+    /**
+     * Creates a stream that writes into a buffer, from its current position. Once the buffer has been replaced by a
+     * bigger one, it no longer receives the bytes written, and its position is set back to its initial value.
+     *
+     * @param buffer the buffer into which the stream writes
+     */
     public ByteBufferOutputStream(ByteBuffer buffer) {
         this.buffer = buffer;
         this.initialPosition = BufferHandler.position(buffer);
         this.initialCapacity = BufferHandler.capacity(buffer);
     }
 
+    /**
+     * Creates a stream that writes into a new buffer, allocated by the
+     * {@link org.burningwave.core.assembler.StaticComponentContainer#BufferHandler BufferHandler}.
+     *
+     * @param initialCapacity the capacity of the new buffer
+     */
     public ByteBufferOutputStream(int initialCapacity) {
         this(BufferHandler.allocate(initialCapacity));
     }
@@ -64,28 +82,58 @@ public class ByteBufferOutputStream extends OutputStream {
         buffer.put(bytes, off, len);
     }
 
+    /**
+     * Writes the remaining bytes of a buffer, whose position moves to its limit.
+     *
+     * @param sourceBuffer the buffer to write
+     */
     public void write(ByteBuffer sourceBuffer) {
     	buffer = BufferHandler.ensureRemaining(buffer, BufferHandler.remaining(sourceBuffer), initialPosition);
         buffer.put(sourceBuffer);
     }
 
+    /**
+     * Returns the position of the buffer, at which the next byte will be written.
+     *
+     * @return the position of the buffer
+     */
     public int position() {
         return BufferHandler.position(buffer);
     }
 
+    /**
+     * Returns the number of bytes that can be written before the buffer needs to grow.
+     *
+     * @return the room left in the buffer
+     */
     public int remaining() {
         return BufferHandler.remaining(buffer);
     }
 
+    /**
+     * Returns the limit of the buffer.
+     *
+     * @return the limit of the buffer
+     */
     public int limit() {
         return BufferHandler.limit(buffer);
     }
 
+    /**
+     * Moves the position of the buffer, after making it grow if the new position is beyond its limit.
+     *
+     * @param position the new position
+     */
     public void position(int position) {
     	buffer = BufferHandler.ensureRemaining(buffer, position - BufferHandler.position(buffer), initialPosition);
         BufferHandler.position(buffer, position);
     }
 
+    /**
+     * Returns the capacity that the buffer had when the stream was created.
+     *
+     * @return the initial capacity
+     */
     public int initialCapacity() {
         return initialCapacity;
     }
@@ -94,14 +142,29 @@ public class ByteBufferOutputStream extends OutputStream {
         return new ByteBufferInputStream(buffer);
     }
 
+	/**
+	 * Returns a new buffer that shares the content of the buffer, from its start up to the current position, or up to
+	 * its limit if the position is zero.
+	 *
+	 * @return a buffer with the content written
+	 */
 	public ByteBuffer toByteBuffer() {
 		return BufferHandler.shareContent(buffer);
 	}
 
+	/**
+	 * Returns a copy of the content of the buffer, from its start up to the current position, or up to its limit if the
+	 * position is zero.
+	 *
+	 * @return the content written
+	 */
 	public byte[] toByteArray() {
 		return BufferHandler.toByteArray(toByteBuffer());
 	}
 
+    /**
+     * Releases the buffer: after this method the stream can no longer be used.
+     */
     @Override
     public void close() {
     	this.initialCapacity = null;

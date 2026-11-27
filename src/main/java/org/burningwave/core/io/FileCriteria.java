@@ -33,14 +33,29 @@ import java.util.function.Predicate;
 
 import org.burningwave.core.Criteria;
 
+/**
+ * Criteria that select files by their absolute path or name; the conditions are combined as described in
+ * {@link Criteria.Simple}.
+ */
 public class FileCriteria extends Criteria.Simple<File, FileCriteria> {
 
 	private FileCriteria() {}
 
+	/**
+	 * Creates a file criteria without conditions, which selects all the files.
+	 *
+	 * @return the new file criteria
+	 */
 	public static FileCriteria create() {
 		return new FileCriteria();
 	}
 
+	/**
+	 * Adds a condition on the absolute path of the file.
+	 *
+	 * @param predicate the predicate, which receives the absolute path of the file
+	 * @return this criteria
+	 */
 	public FileCriteria absolutePath(Predicate<String> predicate) {
 		this.predicate = concat(
 			this.predicate,
@@ -50,6 +65,12 @@ public class FileCriteria extends Criteria.Simple<File, FileCriteria> {
 	}
 
 
+	/**
+	 * Adds a condition on the name of the file.
+	 *
+	 * @param predicate the predicate, which receives the name of the file
+	 * @return this criteria
+	 */
 	public FileCriteria name(Predicate<String> predicate) {
 		this.predicate = concat(
 			this.predicate,

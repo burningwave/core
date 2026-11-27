@@ -32,14 +32,29 @@ import java.util.function.Predicate;
 
 import org.burningwave.core.Criteria;
 
+/**
+ * Criteria that select the entries of an {@link IterableZipContainer} by their absolute path or name; the conditions
+ * are combined as described in {@link Criteria}.
+ */
 public class ZipContainerEntryCriteria extends Criteria<IterableZipContainer.Entry, ZipContainerEntryCriteria, Criteria.TestContext<IterableZipContainer.Entry, ZipContainerEntryCriteria>>{
 
 	private ZipContainerEntryCriteria() {}
 
+	/**
+	 * Creates an entry criteria without conditions, which selects all the entries.
+	 *
+	 * @return the new entry criteria
+	 */
 	public static ZipContainerEntryCriteria create() {
 		return new ZipContainerEntryCriteria();
 	}
 
+	/**
+	 * Adds a condition on the absolute path of the entry.
+	 *
+	 * @param predicate the predicate, which receives the absolute path of the entry
+	 * @return this criteria
+	 */
 	public ZipContainerEntryCriteria absolutePath(final Predicate<String> predicate) {
 		this.predicate = concat(
 			this.predicate,
@@ -49,6 +64,12 @@ public class ZipContainerEntryCriteria extends Criteria<IterableZipContainer.Ent
 	}
 
 
+	/**
+	 * Adds a condition on the name of the entry, that is its path inside the archive.
+	 *
+	 * @param predicate the predicate, which receives the name of the entry
+	 * @return this criteria
+	 */
 	public ZipContainerEntryCriteria name(final Predicate<String> predicate) {
 		this.predicate = concat(
 			this.predicate,

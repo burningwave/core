@@ -34,23 +34,49 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
 
+/**
+ * An input stream that reads the content of a {@link ByteBuffer}, without changing the position of the buffer: if its
+ * position is greater than zero, the stream reads the bytes from the start up to the position, as after the buffer has
+ * been written, otherwise it reads the bytes from the start up to the limit.
+ */
 public final class ByteBufferInputStream extends InputStream {
     private ByteBuffer buffer;
     private ByteBuffer bufferCopy;
 
+    /**
+     * Creates a stream that reads the content of a buffer.
+     *
+     * @param buffer the buffer, whose content is shared, not copied
+     */
     public ByteBufferInputStream(ByteBuffer buffer) {
         this.buffer = BufferHandler.shareContent(buffer);
         this.bufferCopy = BufferHandler.shareContent(buffer);
     }
 
+    /**
+     * Returns the buffer from which the stream reads: its position is the number of bytes already read.
+     *
+     * @return the buffer from which the stream reads
+     */
     public ByteBuffer getBuffer() {
     	return buffer;
     }
 
+    /**
+     * Returns a new buffer that shares the whole content read by this stream, from its start, whatever the number of
+     * bytes already read.
+     *
+     * @return a buffer with the whole content
+     */
     public ByteBuffer toByteBuffer() {
 		return BufferHandler.duplicate(bufferCopy);
 	}
 
+    /**
+     * Restarts the reading from the start of the content. Marks are not supported: this method does not need one.
+     *
+     * @throws IOException never, even though it is declared
+     */
     @Override
     public synchronized void reset() throws IOException {
     	buffer = BufferHandler.duplicate(toByteBuffer());
@@ -75,6 +101,11 @@ public final class ByteBufferInputStream extends InputStream {
         return len;
     }
 
+    /**
+     * Releases the buffers: after this method the stream can no longer be read.
+     *
+     * @throws IOException never, even though it is declared
+     */
     @Override
     public void close() throws IOException {
     	this.buffer = null;

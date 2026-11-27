@@ -54,6 +54,15 @@ import org.burningwave.core.assembler.StaticComponentContainer;
 import org.burningwave.core.function.Executor;
 
 
+/**
+ * Manages the temporary files of the library and deletes files and folders. The temporary files are kept in the main
+ * temporary folder of the helper, which is a subfolder, named after an id of the helper, of the folder
+ * {@code Burningwave} in the temporary folder of the system. The component is supplied by
+ * {@link org.burningwave.core.assembler.StaticComponentContainer#FileSystemHelper}.
+ * <p>
+ * When the main temporary folder is created, the helper starts a {@link Scavenger}, which periodically deletes the
+ * folders left in the folder {@code Burningwave} by executions that have ended.
+ */
 public class FileSystemHelper implements Component {
 	private String name;
 	private File mainTemporaryFolder;
@@ -65,14 +74,28 @@ public class FileSystemHelper implements Component {
 		id = UUID.randomUUID().toString() + "_" + System.currentTimeMillis();
 	}
 
+	/**
+	 * Creates a helper. Usually it is not called directly: the component is supplied by
+	 * {@link org.burningwave.core.assembler.StaticComponentContainer#FileSystemHelper}.
+	 *
+	 * @param name the name of the helper, used in the name of the thread of its scavenger; it can be {@code null}
+	 * @return the new helper
+	 */
 	public static FileSystemHelper create(String name) {
 		return new FileSystemHelper(name);
 	}
 
+	/**
+	 * Deletes the whole content of the folder {@code Burningwave} in the temporary folder of the system, the main
+	 * temporary folders of the other helpers included.
+	 */
 	public void clearBurningwaveTemporaryFolder() {
 		delete(Arrays.asList(getOrCreateBurningwaveTemporaryFolder().listFiles()));
 	}
 
+	/**
+	 * Deletes the main temporary folder of this helper, if it has been created.
+	 */
 	public void clearMainTemporaryFolder() {
 		if (this.mainTemporaryFolder != null) {
 			synchronized(this) {
@@ -84,10 +107,22 @@ public class FileSystemHelper implements Component {
 		}
 	}
 
+	/**
+	 * Returns the folder {@code Burningwave} in the temporary folder of the system, which contains the main temporary
+	 * folders of the helpers, creating the main temporary folder of this helper if it does not exist.
+	 *
+	 * @return the folder {@code Burningwave}
+	 */
 	public File getOrCreateBurningwaveTemporaryFolder() {
 		return getOrCreateMainTemporaryFolder().getParentFile();
 	}
 
+	/**
+	 * Returns the main temporary folder of this helper, creating it if it does not exist. The first time that the
+	 * folder is created, the helper starts its {@link Scavenger}.
+	 *
+	 * @return the main temporary folder
+	 */
 	public File getOrCreateMainTemporaryFolder() {
 		if (mainTemporaryFolder != null && mainTemporaryFolder.exists()) {
 			return mainTemporaryFolder;
@@ -116,6 +151,13 @@ public class FileSystemHelper implements Component {
 		}
 	}
 
+	/**
+	 * Returns the ping file of this helper, creating it if it does not exist: it is in the folder {@code Burningwave},
+	 * it is named after the id of the helper, and the {@link Scavenger} writes in it the time of its last run, which
+	 * shows to the other executions that this one is alive.
+	 *
+	 * @return the ping file
+	 */
 	public File getOrCreatePingFile() {
 		File pingFile = new File(Paths.clean(getOrCreateBurningwaveTemporaryFolder() .getAbsolutePath() + "/" + id + ".ping"));
 		if (!pingFile.exists()) {
@@ -125,6 +167,13 @@ public class FileSystemHelper implements Component {
 		return pingFile;
 	}
 
+	/**
+	 * Creates a folder in the main temporary folder. If an item with that name exists, it is deleted first, but only if
+	 * it is a file or an empty folder.
+	 *
+	 * @param folderName the name of the folder
+	 * @return the folder
+	 */
 	public File createTemporaryFolder(String folderName) {
 		return Executor.get(() -> {
 			File tempFolder = new File(getOrCreateMainTemporaryFolder().getAbsolutePath() + "/" + folderName);
@@ -136,6 +185,12 @@ public class FileSystemHelper implements Component {
 		});
 	}
 
+	/**
+	 * Returns a folder in the main temporary folder, creating it if it does not exist.
+	 *
+	 * @param folderName the name of the folder
+	 * @return the folder
+	 */
 	@Override
 	public File getOrCreateTemporaryFolder(String folderName) {
 		return Executor.get(() -> {
@@ -147,6 +202,11 @@ public class FileSystemHelper implements Component {
 		});
 	}
 
+	/**
+	 * Deletes the files and the folders, with their content, that exist.
+	 *
+	 * @param files the files and folders to delete; it can be {@code null}
+	 */
 	public void delete(Collection<File> files) {
 		if (files != null) {
 			Iterator<File> itr = files.iterator();
@@ -159,6 +219,13 @@ public class FileSystemHelper implements Component {
 		}
 	}
 
+	/**
+	 * Deletes a file or a folder with its content. The items that cannot be deleted are marked to be deleted when the
+	 * virtual machine terminates.
+	 *
+	 * @param file the file or folder
+	 * @return {@code true} if the file or folder has been deleted
+	 */
 	public boolean delete(File file) {
 		if (file.isDirectory()) {
 		    File[] files = file.listFiles();
@@ -175,6 +242,11 @@ public class FileSystemHelper implements Component {
 		return true;
 	}
 
+	/**
+	 * Marks a file, or a folder with its content, to be deleted when the virtual machine terminates.
+	 *
+	 * @param file the file or folder
+	 */
 	public void deleteOnExit(File file) {
 		if (file.isDirectory()) {
 		    File[] files = file.listFiles();
@@ -187,14 +259,29 @@ public class FileSystemHelper implements Component {
 		file.deleteOnExit();
 	}
 
+	/**
+	 * Deletes the file, or the folder with its content, with the given absolute path, as {@link #delete(File)} does.
+	 *
+	 * @param absolutePath the absolute path of the file or folder
+	 * @return {@code true} if the file or folder has been deleted
+	 */
 	public boolean delete(String absolutePath) {
 		return delete(new File(absolutePath));
 	}
 
+	/**
+	 * Marks the file, or the folder with its content, with the given absolute path to be deleted when the virtual
+	 * machine terminates.
+	 *
+	 * @param absolutePath the absolute path of the file or folder
+	 */
 	public void deleteOnExit(String absolutePath) {
 		deleteOnExit(new File(absolutePath));
 	}
 
+	/**
+	 * Starts the {@link Scavenger} of this helper, creating it if it does not exist.
+	 */
 	public void startSweeping() {
 		if (scavenger == null) {
 			synchronized(this) {
@@ -206,6 +293,9 @@ public class FileSystemHelper implements Component {
 		scavenger.start();
 	}
 
+	/**
+	 * Stops the {@link Scavenger} of this helper, if it exists.
+	 */
 	public void stopSweeping() {
 		if (scavenger != null) {
 			scavenger.stop();
@@ -217,6 +307,12 @@ public class FileSystemHelper implements Component {
 	}
 
 
+	/**
+	 * Closes the helper: it closes its {@link Scavenger} and deletes its main temporary folder. The helper supplied by
+	 * {@link org.burningwave.core.assembler.StaticComponentContainer#FileSystemHelper} can be closed only by
+	 * {@link org.burningwave.core.assembler.StaticComponentContainer}: in any other case it throws an
+	 * {@link Exception}, even though it does not declare it.
+	 */
 	@Override
 	public void close() {
 		if (this != StaticComponentContainer.FileSystemHelper ||
@@ -239,6 +335,12 @@ public class FileSystemHelper implements Component {
 		}
 	}
 
+	/**
+	 * The thread that keeps the folder {@code Burningwave} in the temporary folder of the system clean: every 30
+	 * seconds it writes the current time in the ping file of its helper and, when it starts and then once an hour, it
+	 * deletes the main temporary folders and the ping files of the other executions whose last ping, or creation if
+	 * they have no ping file, is at least an hour old.
+	 */
 	public static class Scavenger implements ManagedLogger, Closeable {
 		private String name;
 		private FileSystemHelper fileSystemHelper;
@@ -255,6 +357,11 @@ public class FileSystemHelper implements Component {
 			this.name = name;
 		}
 
+		/**
+		 * Tells whether the thread of the scavenger is running.
+		 *
+		 * @return {@code true} if the thread of the scavenger is running
+		 */
 		public boolean isAlive() {
 			return ThreadHolder.isAlive(name);
 		}
@@ -316,6 +423,9 @@ public class FileSystemHelper implements Component {
 			}
 		}
 
+		/**
+		 * Starts the thread of the scavenger.
+		 */
 		public void start() {
 			lastDeletionStartTime = -1;
 			ThreadHolder.startLooping(name, true, Thread.MIN_PRIORITY, thread -> {
@@ -365,10 +475,16 @@ public class FileSystemHelper implements Component {
 			return pingTime;
 		}
 
+		/**
+		 * Stops the thread of the scavenger.
+		 */
 		public void stop() {
 			ThreadHolder.stop(name);
 		}
 
+		/**
+		 * Stops the thread of the scavenger and releases its resources.
+		 */
 		@Override
 		public void close() {
 			closeResources(() ->

@@ -39,6 +39,11 @@ import java.nio.ByteBuffer;
 import org.burningwave.core.Component;
 import org.burningwave.core.function.Executor;
 
+/**
+ * A {@link java.io.FileInputStream} that keeps the absolute path of its file and reads the whole content into a byte
+ * array or a {@link ByteBuffer}. It is opened with the {@code create} methods, which throw a
+ * {@link FileSystemItemNotFoundException} instead of a {@link java.io.FileNotFoundException}.
+ */
 public class FileInputStream extends java.io.FileInputStream implements Component {
 
 	private String absolutePath;
@@ -53,6 +58,13 @@ public class FileInputStream extends java.io.FileInputStream implements Componen
 		this(absolutePath != null ? new File(absolutePath) : null);
 	}
 
+	/**
+	 * Opens a stream that reads a file.
+	 *
+	 * @param file the file
+	 * @return the new stream
+	 * @throws FileSystemItemNotFoundException if the file does not exist, is a folder or cannot be opened
+	 */
 	public static FileInputStream create(File file) {
 		try {
 			return new FileInputStream(file);
@@ -61,6 +73,13 @@ public class FileInputStream extends java.io.FileInputStream implements Componen
 		}
 	}
 
+	/**
+	 * Opens a stream that reads the file with the given absolute path.
+	 *
+	 * @param absolutePath the absolute path of the file
+	 * @return the new stream
+	 * @throws FileSystemItemNotFoundException if the file does not exist, is a folder or cannot be opened
+	 */
 	public static FileInputStream create(String absolutePath) {
 		try {
 			return new FileInputStream(absolutePath);
@@ -69,20 +88,39 @@ public class FileInputStream extends java.io.FileInputStream implements Componen
 		}
 	}
 
+	/**
+	 * Closes the stream: an {@link java.io.IOException} is thrown even though it is not declared.
+	 */
 	@Override
 	public void close() {
 		Executor.run(() -> super.close());
 		absolutePath = null;
 	}
 
+	/**
+	 * Returns the absolute path of the file, cleaned with {@link org.burningwave.core.Strings.Paths#clean(String)}.
+	 *
+	 * @return the absolute path of the file, or {@code null} after the stream has been closed
+	 */
 	public String getAbsolutePath() {
 		return this.absolutePath;
 	}
 
+	/**
+	 * Reads the remaining content of the stream into a byte array.
+	 *
+	 * @return the content read
+	 */
 	public byte[] toByteArray() {
 		return Streams.toByteArray(this);
 	}
 
+	/**
+	 * Returns the content of the file from the cache of the contents, where it is stored by absolute path: if the
+	 * content is not in the cache, it reads the remaining content of the stream and stores it there.
+	 *
+	 * @return the content of the file
+	 */
 	public ByteBuffer toByteBuffer() {
 		return Cache.pathForContents.getOrUploadIfAbsent(
 			absolutePath, () ->

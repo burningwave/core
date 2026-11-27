@@ -29,18 +29,37 @@
 package org.burningwave.core.io;
 
 
+/**
+ * Thrown when a file or a folder that is needed does not exist.
+ */
 public class FileSystemItemNotFoundException extends RuntimeException {
 
 	private static final long serialVersionUID = 7265824022880218451L;
 
+	/**
+	 * Creates the exception with a message and a cause.
+	 *
+	 * @param message the message
+	 * @param cause the cause
+	 */
 	public FileSystemItemNotFoundException(String message, Throwable cause) {
 		super(message, cause);
 	}
 
+	/**
+	 * Creates the exception from a {@link java.io.FileNotFoundException}, which becomes its cause.
+	 *
+	 * @param exc the exception thrown when the file was not found
+	 */
 	public FileSystemItemNotFoundException(java.io.FileNotFoundException exc) {
 		super(exc);
 	}
 
+	/**
+	 * Creates the exception with a message.
+	 *
+	 * @param message the message
+	 */
 	public FileSystemItemNotFoundException(String message) {
 		super(message);
 	}
