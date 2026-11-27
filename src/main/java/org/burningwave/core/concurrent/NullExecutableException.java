@@ -28,10 +28,18 @@
  */
 package org.burningwave.core.concurrent;
 
+/**
+ * Thrown when a task is created without the code to execute.
+ */
 public class NullExecutableException extends RuntimeException {
 
 	private static final long serialVersionUID = 3011104623285664660L;
 
+	/**
+	 * Creates the exception with a message.
+	 *
+	 * @param message the message
+	 */
 	public NullExecutableException(String message) {
 		super(message);
 	}

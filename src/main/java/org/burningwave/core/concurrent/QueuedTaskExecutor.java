@@ -64,6 +64,22 @@ import org.burningwave.core.function.ThrowingRunnable;
 import org.burningwave.core.function.ThrowingSupplier;
 import org.burningwave.core.iterable.IterableObjectHelper.ResolveConfig;
 
+/**
+ * Executes tasks in background: the tasks submitted are put in a queue, from which a launcher thread takes them in
+ * order and starts each of them in a thread obtained from a {@link Thread.Supplier}, so that more tasks can be in
+ * execution at the same time. The tasks are created with {@code createTask}, for code that does not produce a value,
+ * and with {@code createProducerTask}, for code that produces a value, and they are executed only after their
+ * {@link TaskAbst#submit() submit}.
+ * <p>
+ * The background executor of the library is a {@link Group} of executors with different priorities, supplied by
+ * {@link org.burningwave.core.assembler.StaticComponentContainer#BackgroundExecutor}. For example:
+ * <pre>{@code
+ * QueuedTaskExecutor.ProducerTask<Long> task = BackgroundExecutor.createProducerTask(
+ *     () -> computeTheValue()
+ * ).submit();
+ * Long value = task.join();
+ * }</pre>
+ */
 @SuppressWarnings({"unchecked", "resource"})
 public class QueuedTaskExecutor implements Closeable {
 	private final static Map<String, TaskAbst<?,?>> runOnlyOnceTasks;
@@ -215,10 +231,29 @@ public class QueuedTaskExecutor implements Closeable {
 		return false;
 	}
 
+	/**
+	 * Creates an executor whose launcher thread is not a daemon thread.
+	 *
+	 * @param executorName the name of the executor, used in the names of its threads
+	 * @param threadSupplier the supplier of the threads that execute the tasks
+	 * @param initialPriority the default priority of the tasks and of the launcher thread
+	 * @return the new executor
+	 */
 	public static QueuedTaskExecutor create(String executorName, Thread.Supplier threadSupplier, int initialPriority) {
 		return create(executorName, threadSupplier, initialPriority, false, false);
 	}
 
+	/**
+	 * Creates an executor.
+	 *
+	 * @param executorName the name of the executor, used in the names of its threads
+	 * @param threadSupplier the supplier of the threads that execute the tasks
+	 * @param initialPriority the default priority of the tasks and of the launcher thread
+	 * @param daemon {@code true} if the launcher thread is a daemon thread
+	 * @param undestroyable {@code true} if the executor can be shut down only from the class that created it: the calls
+	 * from the other classes are ignored
+	 * @return the new executor
+	 */
 	public static QueuedTaskExecutor create(String executorName, Thread.Supplier threadSupplier, int initialPriority, boolean daemon, boolean undestroyable) {
 		if (undestroyable) {
 			return new QueuedTaskExecutor(executorName, threadSupplier, initialPriority, daemon) {
@@ -237,15 +272,38 @@ public class QueuedTaskExecutor implements Closeable {
 		}
 	}
 
+	/**
+	 * Enables or disables the recording of where the tasks created afterwards are created, which appears in the
+	 * information and in the logs of the tasks.
+	 *
+	 * @param flag {@code true} to record where the tasks are created
+	 * @return this executor
+	 */
 	public QueuedTaskExecutor setTasksCreationTrackingFlag(boolean flag) {
 		this.taskCreationTrackingEnabled = flag;
 		return this;
 	}
 
+	/**
+	 * Creates a task that produces a value, with the default priority of this executor: the task is executed after it
+	 * is submitted.
+	 *
+	 * @param <T> the type of the value
+	 * @param executable the code that produces the value
+	 * @return the new task
+	 */
 	public <T> ProducerTask<T> createProducerTask(ThrowingSupplier<T, ? extends Throwable> executable) {
 		return createProducerTask(task -> executable.get());
 	}
 
+	/**
+	 * Creates a task that produces a value, with the default priority of this executor: the task is executed after it
+	 * is submitted.
+	 *
+	 * @param <T> the type of the value
+	 * @param executable the code that produces the value, which receives the task
+	 * @return the new task
+	 */
 	public <T> ProducerTask<T> createProducerTask(ThrowingFunction<ProducerTask<T>, T, ? extends Throwable> executable) {
 		Function<ThrowingFunction<ProducerTask<T>, T, ? extends Throwable>, ProducerTask<T>> taskCreator = getProducerTaskSupplier();
 		ProducerTask<T> task = taskCreator.apply(executable);
@@ -269,10 +327,22 @@ public class QueuedTaskExecutor implements Closeable {
 		};
 	}
 
+	/**
+	 * Creates a task, with the default priority of this executor: the task is executed after it is submitted.
+	 *
+	 * @param executable the code to execute
+	 * @return the new task
+	 */
 	public Task createTask(ThrowingRunnable<? extends Throwable> executable) {
 		return createTask(task -> executable.run());
 	}
 
+	/**
+	 * Creates a task, with the default priority of this executor: the task is executed after it is submitted.
+	 *
+	 * @param executable the code to execute, which receives the task
+	 * @return the new task
+	 */
 	public Task createTask(ThrowingConsumer<QueuedTaskExecutor.Task, ? extends Throwable> executable) {
 		Task task = getTaskSupplier().apply(executable);
 		task.priority = this.defaultPriority;
@@ -330,24 +400,70 @@ public class QueuedTaskExecutor implements Closeable {
 		return bag;
 	}
 
+	/**
+	 * Waits for the tasks in execution and then for a task to finish, giving the threads that execute them the priority
+	 * of the current thread.
+	 *
+	 * @param <E> the type of the code executed by the task
+	 * @param <T> the type of the task
+	 * @param task the task
+	 * @return this executor
+	 */
 	public <E, T extends TaskAbst<E, T>> QueuedTaskExecutor waitFor(T task) {
 		return waitFor(task, java.lang.Thread.currentThread().getPriority(), false);
 	}
 
+	/**
+	 * Waits for the tasks in execution and then for a task to finish, giving the threads that execute them the priority
+	 * of the current thread.
+	 *
+	 * @param <E> the type of the code executed by the task
+	 * @param <T> the type of the task
+	 * @param task the task
+	 * @param ignoreDeadLocked {@code true} to stop waiting for a task that is probably dead locked, instead of throwing
+	 * a {@link TaskStateException}
+	 * @return this executor
+	 */
 	public <E, T extends TaskAbst<E, T>> QueuedTaskExecutor waitFor(T task, boolean ignoreDeadLocked) {
 		return waitFor(task, java.lang.Thread.currentThread().getPriority(), ignoreDeadLocked);
 	}
 
+	/**
+	 * Waits for the tasks in execution and then for a task to finish, giving the threads that execute them a priority.
+	 *
+	 * @param <E> the type of the code executed by the task
+	 * @param <T> the type of the task
+	 * @param task the task
+	 * @param priority the priority to give to the threads
+	 * @param ignoreDeadLocked {@code true} to stop waiting for a task that is probably dead locked, instead of throwing
+	 * a {@link TaskStateException}
+	 * @return this executor
+	 */
 	public <E, T extends TaskAbst<E, T>> QueuedTaskExecutor waitFor(T task, int priority, boolean ignoreDeadLocked) {
 		changePriorityToAllTaskBeforeAndWaitThem(task, priority, ignoreDeadLocked);
 		task.waitForFinish(ignoreDeadLocked, false);
 		return this;
 	}
 
+	/**
+	 * Waits for the tasks in the queue to be launched and for the tasks in execution to finish, giving their threads
+	 * the priority of the current thread.
+	 *
+	 * @return this executor
+	 */
 	public QueuedTaskExecutor waitForTasksEnding() {
 		return waitForTasksEnding(java.lang.Thread.currentThread().getPriority(), false);
 	}
 
+	/**
+	 * Aborts a task that has not started yet, removing it from the queue: a task that runs only once is aborted
+	 * together with the queued task with the same id.
+	 *
+	 * @param <E> the type of the code executed by the task
+	 * @param <T> the type of the task
+	 * @param task the task
+	 * @return {@code true} if the task has been aborted
+	 */
 	public <E, T extends TaskAbst<E, T>> boolean abort(T task) {
 		synchronized (task) {
 			if (!task.isSubmitted()) {
@@ -388,19 +504,61 @@ public class QueuedTaskExecutor implements Closeable {
 		return task.aborted;
 	}
 
+	/**
+	 * Aborts a task that has not started yet or, if it is in execution, interrupts its thread, together with the tasks
+	 * created by that thread.
+	 *
+	 * @param <E> the type of the code executed by the task
+	 * @param <T> the type of the task
+	 * @param task the task
+	 * @return {@code true} if the task has been aborted or terminated before completing its execution
+	 */
 	public <E, T extends TaskAbst<E, T>> boolean interrupt(T task) {
 		return terminate(task, Thread::interrupt, TaskAbst::interrupt, true);
 	}
 
+	/**
+	 * Aborts a task that has not started yet or, if it is in execution, stops its thread with {@link Thread#kill()},
+	 * together with the tasks created by that thread.
+	 *
+	 * @param <E> the type of the code executed by the task
+	 * @param <T> the type of the task
+	 * @param task the task
+	 * @return {@code true} if the task has been aborted or terminated before completing its execution
+	 * @deprecated stopping a thread is inherently unsafe, and from Java 20 the thread is only interrupted: use
+	 * {@link #interrupt(TaskAbst)}
+	 */
 	@Deprecated/*(since="12.60.0")*/
 	public <E, T extends TaskAbst<E, T>> boolean kill(T task) {
 		return terminate(task, Thread::kill, TaskAbst::kill, true);
 	}
 
+	/**
+	 * Aborts a task that has not started yet or, if it is in execution, interrupts its thread and, if requested, the
+	 * tasks created by that thread.
+	 *
+	 * @param <E> the type of the code executed by the task
+	 * @param <T> the type of the task
+	 * @param task the task
+	 * @param terminateChildren {@code true} to interrupt also the tasks created by the thread of the task
+	 * @return {@code true} if the task has been aborted or terminated before completing its execution
+	 */
 	public <E, T extends TaskAbst<E, T>> boolean interrupt(T task, boolean terminateChildren) {
 		return terminate(task, Thread::interrupt, TaskAbst::interrupt, terminateChildren);
 	}
 
+	/**
+	 * Aborts a task that has not started yet or, if it is in execution, stops its thread with {@link Thread#kill()}
+	 * and, if requested, the tasks created by that thread.
+	 *
+	 * @param <E> the type of the code executed by the task
+	 * @param <T> the type of the task
+	 * @param task the task
+	 * @param terminateChildren {@code true} to stop also the tasks created by the thread of the task
+	 * @return {@code true} if the task has been aborted or terminated before completing its execution
+	 * @deprecated stopping a thread is inherently unsafe, and from Java 20 the thread is only interrupted: use
+	 * {@link #interrupt(TaskAbst, boolean)}
+	 */
 	@Deprecated/*(since="12.60.0")*/
 	public <E, T extends TaskAbst<E, T>> boolean kill(T task, boolean terminateChildren) {
 		return terminate(task, Thread::kill, TaskAbst::kill, terminateChildren);
@@ -474,6 +632,16 @@ public class QueuedTaskExecutor implements Closeable {
 		}
 	}
 
+	/**
+	 * Waits for the tasks in the queue to be launched and for the tasks in execution to finish, giving their threads a
+	 * priority: if requested, it waits again as long as new tasks are added.
+	 *
+	 * @param priority the priority to give to the threads
+	 * @param waitForNewAddedTasks {@code true} to wait also for the tasks added during the waiting
+	 * @param ignoreDeadLocked {@code true} to stop waiting for a task that is probably dead locked, instead of throwing
+	 * a {@link TaskStateException}
+	 * @return this executor
+	 */
 	public QueuedTaskExecutor waitForTasksEnding(int priority, boolean waitForNewAddedTasks, boolean ignoreDeadLocked) {
 		waitForTasksEnding(priority, ignoreDeadLocked);
 		if (waitForNewAddedTasks) {
@@ -484,6 +652,15 @@ public class QueuedTaskExecutor implements Closeable {
 		return this;
 	}
 
+	/**
+	 * Waits for the tasks in the queue to be launched and for the tasks in execution to finish, giving their threads a
+	 * priority.
+	 *
+	 * @param priority the priority to give to the threads
+	 * @param ignoreDeadLocked {@code true} to stop waiting for a task that is probably dead locked, instead of throwing
+	 * a {@link TaskStateException}
+	 * @return this executor
+	 */
 	public QueuedTaskExecutor waitForTasksEnding(int priority, boolean ignoreDeadLocked) {
 		tasksLauncher.setPriority(priority);
 		tasksQueue.stream().forEach(executable -> executable.changePriority(priority));
@@ -503,6 +680,13 @@ public class QueuedTaskExecutor implements Closeable {
 		return this;
 	}
 
+	/**
+	 * Changes the default priority of the executor, which is also given to the launcher thread and to the tasks in the
+	 * queue.
+	 *
+	 * @param priority the new priority
+	 * @return this executor
+	 */
 	public QueuedTaskExecutor changePriority(int priority) {
 		this.defaultPriority = priority;
 		tasksLauncher.setPriority(priority);
@@ -510,10 +694,31 @@ public class QueuedTaskExecutor implements Closeable {
 		return this;
 	}
 
+	/**
+	 * Suspends the launching of the tasks, after waiting for the tasks in execution to finish, giving their threads the
+	 * priority of the current thread: if requested immediately, no other task is launched, otherwise the tasks already
+	 * in the queue are launched first.
+	 *
+	 * @param immediately {@code true} to suspend the launching without launching the tasks already in the queue
+	 * @param ignoreDeadLocked {@code true} to stop waiting for a task that is probably dead locked, instead of throwing
+	 * a {@link TaskStateException}
+	 * @return this executor
+	 */
 	public QueuedTaskExecutor suspend(boolean immediately, boolean ignoreDeadLocked) {
 		return suspend0(immediately, java.lang.Thread.currentThread().getPriority(), ignoreDeadLocked);
 	}
 
+	/**
+	 * Suspends the launching of the tasks, after waiting for the tasks in execution to finish, giving their threads a
+	 * priority: if requested immediately, no other task is launched, otherwise the tasks already in the queue are
+	 * launched first.
+	 *
+	 * @param immediately {@code true} to suspend the launching without launching the tasks already in the queue
+	 * @param priority the priority to give to the threads
+	 * @param ignoreDeadLocked {@code true} to stop waiting for a task that is probably dead locked, instead of throwing
+	 * a {@link TaskStateException}
+	 * @return this executor
+	 */
 	public QueuedTaskExecutor suspend(boolean immediately, int priority, boolean ignoreDeadLocked) {
 		return suspend0(immediately, priority, ignoreDeadLocked);
 	}
@@ -585,6 +790,11 @@ public class QueuedTaskExecutor implements Closeable {
 		waitForTasksInExecutionEnding(priority, ignoreDeadLocked);
 	}
 
+	/**
+	 * Resumes the launching of the tasks after a suspension.
+	 *
+	 * @return this executor
+	 */
 	public QueuedTaskExecutor resumeFromSuspension() {
 		synchronized(resumeCallerMutex) {
 			try {
@@ -597,6 +807,15 @@ public class QueuedTaskExecutor implements Closeable {
 		return this;
 	}
 
+	/**
+	 * Shuts down the executor: it suspends it, after the tasks in the queue have been executed if requested, otherwise
+	 * at once, then it discards the tasks not launched, waits for the launcher thread to end and releases the
+	 * resources.
+	 *
+	 * @param waitForTasksTermination {@code true} to execute the tasks in the queue before shutting down
+	 * @return {@code true} if the executor has been shut down, {@code false} if it can be shut down only from the class
+	 * that created it
+	 */
 	public boolean shutDown(boolean waitForTasksTermination) {
 		Collection<TaskAbst<?, ?>> executables = this.tasksQueue;
 		if (waitForTasksTermination) {
@@ -624,6 +843,9 @@ public class QueuedTaskExecutor implements Closeable {
 		return true;
 	}
 
+	/**
+	 * Logs the number of tasks launched and the code of the tasks in the queue or in execution.
+	 */
 	public void logStatus() {
 		List<TaskAbst<?, ?>> tasks = new ArrayList<>(tasksQueue);
 		tasks.addAll(this.tasksInExecution.keySet());
@@ -649,6 +871,11 @@ public class QueuedTaskExecutor implements Closeable {
 		ManagedLoggerRepository.logInfo(getClass()::getName, log.toString());
 	}
 
+	/**
+	 * Returns the information about the tasks in the queue and about the tasks in execution.
+	 *
+	 * @return the information, or an empty string if there are no tasks
+	 */
 	public String getInfoAsString() {
 		StringBuffer log = new StringBuffer("");
 		Collection<TaskAbst<?, ?>> tasksQueue = this.tasksQueue;
@@ -670,6 +897,9 @@ public class QueuedTaskExecutor implements Closeable {
 		return log.toString();
 	}
 
+	/**
+	 * Logs the information about the tasks in the queue and about the tasks in execution, if there are tasks.
+	 */
 	public void logInfo() {
 		String message = getInfoAsString();
 		if (!message.isEmpty()) {
@@ -677,6 +907,10 @@ public class QueuedTaskExecutor implements Closeable {
 		}
 	}
 
+	/**
+	 * Shuts down the executor after executing the tasks in the queue, as {@link #shutDown(boolean) shutDown(true)}
+	 * does.
+	 */
 	@Override
 	public void close() {
 		shutDown(true);
@@ -698,6 +932,13 @@ public class QueuedTaskExecutor implements Closeable {
 		name = null;
 	}
 
+	/**
+	 * The common part of the tasks: it tracks the state of a task, which is submitted, started and finished, or
+	 * aborted, and offers the methods to wait for it.
+	 *
+	 * @param <E> the type of the code executed by the task
+	 * @param <T> the type of the task
+	 */
 	public static abstract class TaskAbst<E, T extends TaskAbst<E, T>> {
 
 		String name;
@@ -722,6 +963,13 @@ public class QueuedTaskExecutor implements Closeable {
 		ThrowingBiPredicate<T, Throwable, Throwable> exceptionHandler;
 		QueuedTaskExecutor queuedTasksExecutor;
 
+		/**
+		 * Creates a task.
+		 *
+		 * @param executable the code to execute
+		 * @param creationTracking {@code true} to record where the task is created
+		 * @throws NullExecutableException if the code to execute is {@code null}
+		 */
 		public TaskAbst(E executable, boolean creationTracking) {
 			if (executable == null) {
 				throw new NullExecutableException("executable could not be null");
@@ -737,6 +985,13 @@ public class QueuedTaskExecutor implements Closeable {
 			return (T)this;
 		}
 
+		/**
+		 * Returns where the task was created, without the frames of the executor: they are recorded only if the
+		 * tracking of the creation was enabled when the task was created.
+		 *
+		 * @return the frames of the creation, or {@code null}, with a warning in the log, if they have not been
+		 * recorded
+		 */
 		public List<StackTraceElement> getCreatorInfos() {
 			if (this.creatorInfos == null) {
 				if (stackTraceOnCreation != null) {
@@ -754,28 +1009,67 @@ public class QueuedTaskExecutor implements Closeable {
 			return creatorInfos;
 		}
 
+		/**
+		 * Returns the time at which the execution of the task started.
+		 *
+		 * @return the time in milliseconds, or {@code null} if the task has not started
+		 */
 		public Long getStartTime() {
 			return startTime;
 		}
 
+		/**
+		 * Sets the name of the task, used in the name of the thread that executes it.
+		 *
+		 * @param name the name
+		 * @return this task
+		 */
 		public T setName(String name) {
 			this.name = name;
 			return (T)this;
 		}
 
+		/**
+		 * Sets the handler of the exceptions thrown by the code of the task: it receives the task and the exception and
+		 * returns {@code true} if it handles the exception, which in that case is not logged and does not abort the
+		 * task.
+		 *
+		 * @param exceptionHandler the handler
+		 * @return this task
+		 */
 		public T setExceptionHandler(ThrowingBiPredicate<T, Throwable, Throwable> exceptionHandler) {
 			this.exceptionHandler = exceptionHandler;
 			return (T)this;
 		}
 
+		/**
+		 * Tells whether the execution of the task has started.
+		 *
+		 * @return {@code true} if the task has started
+		 */
 		public boolean isStarted() {
 			return startTime != null;
 		}
 
+		/**
+		 * Tells whether the task has finished, also with an exception.
+		 *
+		 * @return {@code true} if the task has finished
+		 */
 		public boolean hasFinished() {
 			return finished;
 		}
 
+		/**
+		 * Makes the task run only once among the tasks with the same id: when it is submitted, it is not queued if the
+		 * checker says that its code has already been executed, or if a task with the same id is queued or in
+		 * execution, in which case {@link #submit()} returns that task.
+		 *
+		 * @param id the id shared by the tasks that must run only once
+		 * @param hasBeenExecutedChecker the supplier that tells whether the code has already been executed
+		 * @return this task
+		 * @throws TaskStateException if the task has already been submitted
+		 */
 		public T runOnlyOnce(String id, Supplier<Boolean> hasBeenExecutedChecker) {
 			if (isSubmitted()) {
 				throw new TaskStateException(this, "is submitted");
@@ -786,6 +1080,11 @@ public class QueuedTaskExecutor implements Closeable {
 			return (T)this;
 		}
 
+		/**
+		 * Tells whether the task has been aborted without being executed, and its thread, if any, is no longer alive.
+		 *
+		 * @return {@code true} if the task has been aborted
+		 */
 		public boolean isAborted() {
 			Thread executor = this.executor;
 			return aborted && !executed && ((executor == null) || !executor.isAlive());
@@ -806,10 +1105,24 @@ public class QueuedTaskExecutor implements Closeable {
 			return false;
 		}
 
+		/**
+		 * Tells whether the thread of a task that has been interrupted or stopped is no longer alive.
+		 *
+		 * @return {@code true} if the thread is no longer alive
+		 * @throws TaskStateException if the task has not been submitted
+		 */
 		public boolean isTerminatedThreadNotAlive() {
 			return isTerminatedThreadNotAlive(0);
 		}
 
+		/**
+		 * Tells whether the thread of a task that has been interrupted or stopped is no longer alive, checking it again
+		 * after a waiting time if it is still alive.
+		 *
+		 * @param waitingTime the time to wait before checking again, in milliseconds
+		 * @return {@code true} if the thread is no longer alive
+		 * @throws TaskStateException if the task has not been submitted
+		 */
 		public boolean isTerminatedThreadNotAlive(long waitingTime) {
 			if (checkSubmitted() && isExecutorTerminated()) {
 				return true;
@@ -820,10 +1133,25 @@ public class QueuedTaskExecutor implements Closeable {
 			return isExecutorTerminated();
 		}
 
+		/**
+		 * Waits for the thread of a task that has been interrupted or stopped to be no longer alive, checking it at an
+		 * interval.
+		 *
+		 * @param pingTime the interval between two checks, in milliseconds
+		 * @return this task
+		 */
 		public T waitForTerminatedThreadNotAlive(long pingTime) {
 			return waitForTerminatedThreadNotAlive(pingTime, 0);
 		}
 
+		/**
+		 * Waits for the thread of a task that has been interrupted or stopped to be no longer alive, checking it at an
+		 * interval for at most a number of times.
+		 *
+		 * @param pingTime the interval between two checks, in milliseconds
+		 * @param tentative the maximum number of checks, or zero to check until the thread is no longer alive
+		 * @return this task
+		 */
 		public T waitForTerminatedThreadNotAlive(long pingTime, long tentative) {
 			if (tentative > 0) {
 				while(!isTerminatedThreadNotAlive(pingTime) && (tentative-- > 0)) {}
@@ -833,10 +1161,29 @@ public class QueuedTaskExecutor implements Closeable {
 			return (T)this;
 		}
 
+		/**
+		 * Waits for the thread of a task that has been interrupted or stopped to be no longer alive, checking it at an
+		 * interval and calling a consumer after each check that fails.
+		 *
+		 * @param <EXC> the type of the exception that the consumer can throw
+		 * @param pingTime the interval between two checks, in milliseconds
+		 * @param consumer the consumer, which receives the number of the attempt
+		 * @return this task
+		 */
 		public <EXC extends Throwable> T waitForTerminatedThreadNotAlive(long pingTime, ThrowingConsumer<Integer, EXC> consumer) {
 			return waitForTerminatedThreadNotAlive(pingTime, 0, consumer);
 		}
 
+		/**
+		 * Waits for the thread of a task that has been interrupted or stopped to be no longer alive, checking it at an
+		 * interval for at most a number of times and calling a consumer after each check that fails.
+		 *
+		 * @param <EXC> the type of the exception that the consumer can throw
+		 * @param pingTime the interval between two checks, in milliseconds
+		 * @param tentative the maximum number of checks, or zero to check until the thread is no longer alive
+		 * @param consumer the consumer, which receives the number of the attempt
+		 * @return this task
+		 */
 		public <EXC extends Throwable> T waitForTerminatedThreadNotAlive(long pingTime, long tentative, ThrowingConsumer<Integer, EXC> consumer) {
 			int tentativeCount = 0;
 			if (tentative > 0) {
@@ -851,18 +1198,38 @@ public class QueuedTaskExecutor implements Closeable {
 			return (T)this;
 		}
 
+		/**
+		 * Tells whether the code of the task has been executed without exceptions.
+		 *
+		 * @return {@code true} if the code has been executed
+		 */
 		public boolean wasExecuted() {
 			return executed;
 		}
 
+		/**
+		 * Tells whether the task has started and its code has thrown an exception.
+		 *
+		 * @return {@code true} if the code has thrown an exception
+		 */
 		public boolean wasExecutedWithException() {
 			return isStarted() && (exc != null);
 		}
 
+		/**
+		 * Tells whether the task has been submitted.
+		 *
+		 * @return {@code true} if the task has been submitted
+		 */
 		public boolean isSubmitted() {
 			return submitted;
 		}
 
+		/**
+		 * Tells whether the monitoring of the tasks has marked the task as probably dead locked.
+		 *
+		 * @return {@code true} if the task is probably dead locked
+		 */
 		public boolean isProbablyDeadLocked() {
 			return probablyDeadLocked;
 		}
@@ -872,18 +1239,54 @@ public class QueuedTaskExecutor implements Closeable {
 			executor.setName("PROBABLE DEAD-LOCKED THREAD -> " + executor.getName());
 		}
 
+		/**
+		 * Waits for the task to start; it returns at once if it is called by the thread of the task.
+		 *
+		 * @return this task
+		 * @throws TaskStateException if the task has not been submitted, is aborted or probably dead locked, or if the
+		 * waiting is interrupted
+		 */
 		public T waitForStarting() {
 			return waitForStarting(false, false, 0);
 		}
 
+		/**
+		 * Waits for the task to start for at most a time; it returns at once if it is called by the thread of the task.
+		 *
+		 * @param timeout the maximum time to wait, in milliseconds, or zero to wait without a limit
+		 * @return this task
+		 * @throws TaskStateException if the task has not been submitted, is aborted or probably dead locked, or if the
+		 * waiting is interrupted
+		 */
 		public T waitForStarting(long timeout) {
 			return waitForStarting(false, false, timeout);
 		}
 
+		/**
+		 * Waits for the task to start; it returns at once if it is called by the thread of the task.
+		 *
+		 * @param ignoreDeadLocked {@code true} to stop waiting if the task is probably dead locked, instead of throwing
+		 * a {@link TaskStateException}
+		 * @param ignoreSubmittedCheck {@code true} to wait also if the task has not been submitted
+		 * @return this task
+		 * @throws TaskStateException if the task has not been submitted and the check is not ignored, is aborted or
+		 * probably dead locked, or if the waiting is interrupted
+		 */
 		public T waitForStarting(boolean ignoreDeadLocked, boolean ignoreSubmittedCheck) {
 			return waitForStarting(ignoreDeadLocked, ignoreSubmittedCheck, 0);
 		}
 
+		/**
+		 * Waits for the task to start for at most a time; it returns at once if it is called by the thread of the task.
+		 *
+		 * @param ignoreDeadLocked {@code true} to stop waiting if the task is probably dead locked, instead of throwing
+		 * a {@link TaskStateException}
+		 * @param ignoreSubmittedCheck {@code true} to wait also if the task has not been submitted
+		 * @param timeout the maximum time to wait, in milliseconds, or zero to wait without a limit
+		 * @return this task
+		 * @throws TaskStateException if the task has not been submitted and the check is not ignored, is aborted or
+		 * probably dead locked, or if the waiting is interrupted
+		 */
 		public T waitForStarting(boolean ignoreDeadLocked, boolean ignoreSubmittedCheck, long timeout) {
 			if (timeout <= 0) {
 				while(waitForStarting0(ignoreDeadLocked, ignoreSubmittedCheck, 0));
@@ -934,18 +1337,58 @@ public class QueuedTaskExecutor implements Closeable {
 			return true;
 		}
 
+		/**
+		 * Waits for the task to finish; it returns at once if it is called by the thread of the task, and it returns
+		 * with a warning in the log if the task is aborted.
+		 *
+		 * @return this task
+		 * @throws TaskStateException if the task has not been submitted or is probably dead locked, or if the waiting
+		 * is interrupted
+		 */
 		public T waitForFinish() {
 			return waitForFinish(false, false, 0);
 		}
 
+		/**
+		 * Waits for the task to finish for at most a time; it returns at once if it is called by the thread of the
+		 * task, and it returns with a warning in the log if the task is aborted.
+		 *
+		 * @param timeout the maximum time to wait, in milliseconds, or zero to wait without a limit
+		 * @return this task
+		 * @throws TaskStateException if the task has not been submitted or is probably dead locked, or if the waiting
+		 * is interrupted
+		 */
 		public T waitForFinish(long timeout) {
 			return waitForFinish(false, false, timeout);
 		}
 
+		/**
+		 * Waits for the task to finish; it returns at once if it is called by the thread of the task, and it returns
+		 * with a warning in the log if the task is aborted.
+		 *
+		 * @param ignoreDeadLocked {@code true} to stop waiting if the task is probably dead locked, instead of throwing
+		 * a {@link TaskStateException}
+		 * @param ignoreSubmittedCheck {@code true} to wait also if the task has not been submitted
+		 * @return this task
+		 * @throws TaskStateException if the task has not been submitted and the check is not ignored, is probably dead
+		 * locked, or if the waiting is interrupted
+		 */
 		public T waitForFinish(boolean ignoreDeadLocked, boolean ignoreSubmittedCheck) {
 			return waitForFinish(ignoreDeadLocked, ignoreSubmittedCheck, 0);
 		}
 
+		/**
+		 * Waits for the task to finish for at most a time; it returns at once if it is called by the thread of the
+		 * task, and it returns with a warning in the log if the task is aborted.
+		 *
+		 * @param ignoreDeadLocked {@code true} to stop waiting if the task is probably dead locked, instead of throwing
+		 * a {@link TaskStateException}
+		 * @param ignoreSubmittedCheck {@code true} to wait also if the task has not been submitted
+		 * @param timeout the maximum time to wait, in milliseconds, or zero to wait without a limit
+		 * @return this task
+		 * @throws TaskStateException if the task has not been submitted and the check is not ignored, is probably dead
+		 * locked, or if the waiting is interrupted
+		 */
 		public T waitForFinish(boolean ignoreDeadLocked, boolean ignoreSubmittedCheck, long timeout) {
 			if (timeout <= 0) {
 				while(waitForFinish0(ignoreDeadLocked, ignoreSubmittedCheck, 0));
@@ -1039,6 +1482,12 @@ public class QueuedTaskExecutor implements Closeable {
 			clear();
 		}
 
+		/**
+		 * Returns the information about the task: its priority and state, the stack trace of its thread and where it
+		 * was created, if recorded.
+		 *
+		 * @return the information about the task
+		 */
 		public String getInfoAsString() {
 			if (this.getCreatorInfos() != null) {
 				Thread executor = this.executor;
@@ -1056,10 +1505,16 @@ public class QueuedTaskExecutor implements Closeable {
 			);
 		}
 
+		/**
+		 * Logs the information about the task.
+		 */
 		public void logInfo() {
 			ManagedLoggerRepository.logInfo(getClass()::getName, getInfoAsString());
 		}
 
+		/**
+		 * Logs the exception thrown by the code of the task, with where the task was created, if recorded.
+		 */
 		public void logException() {
 			logException(exc);
 		}
@@ -1138,6 +1593,14 @@ public class QueuedTaskExecutor implements Closeable {
 			return (T)this;
 		}
 
+		/**
+		 * Changes the priority of the task, which is also given to its thread if it has one; a task created by a
+		 * {@link Group} is moved, if it is still in the queue, to the executor of the new priority.
+		 *
+		 * @param priority the new priority
+		 * @return {@code true} if the new priority has been given to the thread of the task, or if the task has been
+		 * moved to another executor
+		 */
 		public boolean changePriority(int priority) {
 			this.priority = priority;
 			if (executor != null) {
@@ -1147,18 +1610,41 @@ public class QueuedTaskExecutor implements Closeable {
 			return false;
 		}
 
+		/**
+		 * Gives the task the priority of the current thread, as {@link #changePriority(int)} does.
+		 *
+		 * @return {@code true} if the new priority has been given to the thread of the task, or if the task has been
+		 * moved to another executor
+		 */
 		public boolean setPriorityToCurrentThreadPriority() {
 			return changePriority(java.lang.Thread.currentThread().getPriority());
 		}
 
+		/**
+		 * Returns the priority of the task.
+		 *
+		 * @return the priority of the task
+		 */
 		public int getPriority() {
 			return priority;
 		}
 
+		/**
+		 * Returns the exception thrown by the code of the task.
+		 *
+		 * @return the exception, or {@code null} if the code has not thrown one
+		 */
 		public Throwable getException() {
 			return exc;
 		}
 
+		/**
+		 * Submits the task, which is added to the queue of its executor unless it must run only once and cannot be
+		 * executed, as described in {@link #runOnlyOnce(String, Supplier)}.
+		 *
+		 * @return this task, or the task with the same id that runs in its place
+		 * @throws TaskStateException if the task is aborted or has already been submitted
+		 */
 		public final T submit() {
 			if (isAborted()) {
 				throw new TaskStateException(this, "is aborted");
@@ -1181,10 +1667,23 @@ public class QueuedTaskExecutor implements Closeable {
 			return getQueuedTasksExecutor().addToQueue((T)this, false);
 		}
 
+		/**
+		 * Aborts the task if it has not started yet, otherwise waits for it to finish.
+		 *
+		 * @return this task
+		 */
 		public T abortOrWaitForFinish() {
 			return abortOrWaitForFinish(false, false);
 		}
 
+		/**
+		 * Aborts the task if it has not started yet, otherwise waits for it to finish.
+		 *
+		 * @param ignoreDeadLocked {@code true} to stop waiting if the task is probably dead locked, instead of throwing
+		 * a {@link TaskStateException}
+		 * @param ignoreSubmittedCheck {@code true} to wait also if the task has not been submitted
+		 * @return this task
+		 */
 		public T abortOrWaitForFinish(boolean ignoreDeadLocked, boolean ignoreSubmittedCheck) {
 			if (!abort().isAborted()) {
 				waitForFinish(ignoreDeadLocked, ignoreSubmittedCheck);
@@ -1192,26 +1691,61 @@ public class QueuedTaskExecutor implements Closeable {
 			return (T)this;
 		}
 
+		/**
+		 * Aborts the task if it has not started yet, as {@link QueuedTaskExecutor#abort(TaskAbst)} does.
+		 *
+		 * @return this task
+		 */
 		public T abort() {
 			getQueuedTasksExecutor().abort((T)this);
 			return (T)this;
 		}
 
+		/**
+		 * Aborts the task if it has not started yet, otherwise stops its thread and the tasks created by that thread,
+		 * as {@link QueuedTaskExecutor#kill(TaskAbst)} does.
+		 *
+		 * @return this task
+		 * @deprecated stopping a thread is inherently unsafe, and from Java 20 the thread is only interrupted: use
+		 * {@link #interrupt()}
+		 */
 		@Deprecated/*(since="12.60.0")*/
 		public T kill() {
 			return kill(true);
 		}
 
+		/**
+		 * Aborts the task if it has not started yet, otherwise interrupts its thread and the tasks created by that
+		 * thread, as {@link QueuedTaskExecutor#interrupt(TaskAbst)} does.
+		 *
+		 * @return this task
+		 */
 		public T interrupt() {
 			return interrupt(true);
 		}
 
+		/**
+		 * Aborts the task if it has not started yet, otherwise stops its thread and, if requested, the tasks created by
+		 * that thread, as {@link QueuedTaskExecutor#kill(TaskAbst, boolean)} does.
+		 *
+		 * @param terminateChildren {@code true} to stop also the tasks created by the thread of the task
+		 * @return this task
+		 * @deprecated stopping a thread is inherently unsafe, and from Java 20 the thread is only interrupted: use
+		 * {@link #interrupt(boolean)}
+		 */
 		@Deprecated/*(since="12.60.0")*/
 		public T kill(boolean terminateChildren) {
 			getQueuedTasksExecutor().kill((T)this, terminateChildren);
 			return (T)this;
 		}
 
+		/**
+		 * Aborts the task if it has not started yet, otherwise interrupts its thread and, if requested, the tasks
+		 * created by that thread, as {@link QueuedTaskExecutor#interrupt(TaskAbst, boolean)} does.
+		 *
+		 * @param terminateChildren {@code true} to interrupt also the tasks created by the thread of the task
+		 * @return this task
+		 */
 		public T interrupt(boolean terminateChildren) {
 			getQueuedTasksExecutor().interrupt((T)this, terminateChildren);
 			return (T)this;
@@ -1222,6 +1756,9 @@ public class QueuedTaskExecutor implements Closeable {
 		abstract QueuedTaskExecutor retrieveQueuedTasksExecutorOf(java.lang.Thread thread);
 	}
 
+	/**
+	 * A task that executes code without producing a value.
+	 */
 	public static abstract class Task extends TaskAbst<ThrowingConsumer<QueuedTaskExecutor.Task, ? extends Throwable>, Task> {
 
 		Task(ThrowingConsumer<Task, ? extends Throwable> executable, boolean creationTracking) {
@@ -1233,14 +1770,37 @@ public class QueuedTaskExecutor implements Closeable {
 			this.executable.accept(this);
 		}
 
+		/**
+		 * Waits for the task to finish and throws the exception thrown by its code, if it has not been handled, even
+		 * though it is not declared.
+		 *
+		 * @throws TaskStateException if the task has not completed its execution, for example because its code has
+		 * thrown an exception that has been handled
+		 */
 		public void join() {
 			join(false, false, 0);
 		}
 
+		/**
+		 * Waits for the task to finish for at most a time and throws the exception thrown by its code, if it has not
+		 * been handled, even though it is not declared.
+		 *
+		 * @param timeout the maximum time to wait, in milliseconds, or zero to wait without a limit
+		 * @throws TaskStateException if the task has not completed its execution
+		 */
 		public void join(long timeout) {
 			join(false, false, timeout);
 		}
 
+		/**
+		 * Waits for the task to finish for at most a time and throws the exception thrown by its code, if it has not
+		 * been handled, even though it is not declared.
+		 *
+		 * @param ignoreDeadLocked {@code true} to stop waiting if the task is probably dead locked
+		 * @param ignoreSubmittedCheck {@code true} to wait also if the task has not been submitted
+		 * @param timeout the maximum time to wait, in milliseconds, or zero to wait without a limit
+		 * @throws TaskStateException if the task has not completed its execution
+		 */
 		public void join(boolean ignoreDeadLocked, boolean ignoreSubmittedCheck, long timeout) {
 			waitForFinish(ignoreDeadLocked, ignoreSubmittedCheck, timeout);
 			Throwable exception = getException();
@@ -1254,6 +1814,11 @@ public class QueuedTaskExecutor implements Closeable {
 
 	}
 
+	/**
+	 * A task that executes code that produces a value.
+	 *
+	 * @param <T> the type of the value
+	 */
 	public static abstract class ProducerTask<T> extends TaskAbst<ThrowingFunction<QueuedTaskExecutor.ProducerTask<T>, T, ? extends Throwable>, ProducerTask<T>> {
 		private T result;
 
@@ -1266,14 +1831,40 @@ public class QueuedTaskExecutor implements Closeable {
 			result = executable.apply(this);
 		}
 
+		/**
+		 * Waits for the task to finish and returns the value produced; it throws the exception thrown by the code, if
+		 * it has not been handled, even though it is not declared.
+		 *
+		 * @return the value produced
+		 * @throws TaskStateException if the task has not completed its execution, for example because its code has
+		 * thrown an exception that has been handled
+		 */
 		public T join() {
 			return join(false, false, 0);
 		}
 
+		/**
+		 * Waits for the task to finish for at most a time and returns the value produced; it throws the exception
+		 * thrown by the code, if it has not been handled, even though it is not declared.
+		 *
+		 * @param timeout the maximum time to wait, in milliseconds, or zero to wait without a limit
+		 * @return the value produced
+		 * @throws TaskStateException if the task has not completed its execution
+		 */
 		public T join(long timeout) {
 			return join(false, false, timeout);
 		}
 
+		/**
+		 * Waits for the task to finish for at most a time and returns the value produced; it throws the exception
+		 * thrown by the code, if it has not been handled, even though it is not declared.
+		 *
+		 * @param ignoreDeadLocked {@code true} to stop waiting if the task is probably dead locked
+		 * @param ignoreSubmittedCheck {@code true} to wait also if the task has not been submitted
+		 * @param timeout the maximum time to wait, in milliseconds, or zero to wait without a limit
+		 * @return the value produced
+		 * @throws TaskStateException if the task has not completed its execution
+		 */
 		public T join(boolean ignoreDeadLocked, boolean ignoreSubmittedCheck, long timeout) {
 			waitForFinish(ignoreDeadLocked, ignoreSubmittedCheck, timeout);
 			Throwable exception = getException();
@@ -1286,12 +1877,26 @@ public class QueuedTaskExecutor implements Closeable {
 			return result;
 		}
 
+		/**
+		 * Returns the value produced, without waiting for the task.
+		 *
+		 * @return the value produced, or {@code null} if the task has not produced it yet
+		 */
 		public T get() {
 			return result;
 		}
 
 	}
 
+	/**
+	 * A group of executors, one for each configured priority: each task is executed by the executor of its priority or,
+	 * if that priority is not configured, of the nearest higher priority, or of the highest one. The executors are
+	 * created when the first task is created.
+	 * <p>
+	 * The background executor of the library, supplied by
+	 * {@link org.burningwave.core.assembler.StaticComponentContainer#BackgroundExecutor}, is a group configured through
+	 * the {@code background-executor.*} properties.
+	 */
 	public static class Group implements Identifiable {
 		String name;
 		Map<Integer, QueuedTaskExecutor> queuedTasksExecutors;
@@ -1373,6 +1978,12 @@ public class QueuedTaskExecutor implements Closeable {
 			};
 		}
 
+		/**
+		 * Enables or disables, in all the executors, the recording of where the tasks created afterwards are created.
+		 *
+		 * @param flag {@code true} to record where the tasks are created
+		 * @return this group
+		 */
 		public Group setTasksCreationTrackingFlag(boolean flag) {
 			if (initializator == null) {
 				setTasksCreationTrackingFlag(this, flag);
@@ -1390,6 +2001,13 @@ public class QueuedTaskExecutor implements Closeable {
 			}
 		}
 
+		/**
+		 * Starts the monitoring of all the tasks of the group with a configuration, which replaces the current
+		 * monitoring.
+		 *
+		 * @param config the configuration of the monitoring
+		 * @return this group
+		 */
 		public Group startAllTasksMonitoring(TasksMonitorer.Config config) {
 			if (initializator == null) {
 				startAllTasksMonitoring(this, config);
@@ -1415,6 +2033,19 @@ public class QueuedTaskExecutor implements Closeable {
 			queuedTasksExecutorGroup.allTasksMonitorer = new TasksMonitorer(queuedTasksExecutorGroup, config).start();
 		}
 
+		/**
+		 * Creates a group from the configuration properties whose keys start with a prefix followed by a dot:
+		 * {@code name}, {@code daemon} and {@code thread-supplier} for the group, {@code undestroyable-from-external}
+		 * to allow the shutdown only from the class that created the group, and, for each executor at the index
+		 * {@code i}, the properties {@code queued-task-executor[i].name}, {@code queued-task-executor[i].priority},
+		 * which must be between 1 and 10, {@code queued-task-executor[i].daemon} and
+		 * {@code queued-task-executor[i].thread-supplier}.
+		 *
+		 * @param keyPrefix the prefix of the keys, such as {@code background-executor}
+		 * @param configuration the configuration properties
+		 * @return the new group
+		 * @throws IllegalArgumentException if the priority of an executor is not between 1 and 10
+		 */
 		public static Group create(
 			String keyPrefix,
 			Map<String, Object> configuration
@@ -1459,18 +2090,48 @@ public class QueuedTaskExecutor implements Closeable {
 			}
 		}
 
+		/**
+		 * Creates a task that produces a value, with the priority of the current thread.
+		 *
+		 * @param <T> the type of the value
+		 * @param executable the code that produces the value, which receives the task
+		 * @return the new task
+		 */
 		public <T> ProducerTask<T> createProducerTask(ThrowingFunction<ProducerTask<T>, T, ? extends Throwable> executable) {
 			return createProducerTask(executable, java.lang.Thread.currentThread().getPriority());
 		}
 
+		/**
+		 * Creates a task that produces a value, with a priority.
+		 *
+		 * @param <T> the type of the value
+		 * @param executable the code that produces the value, which receives the task
+		 * @param priority the priority of the task
+		 * @return the new task
+		 */
 		public <T> ProducerTask<T> createProducerTask(ThrowingFunction<ProducerTask<T>, T, ? extends Throwable> executable, int priority) {
 			return getByPriority(priority).createProducerTask(executable);
 		}
 
+		/**
+		 * Creates a task that produces a value, with the priority of the current thread.
+		 *
+		 * @param <T> the type of the value
+		 * @param executable the code that produces the value
+		 * @return the new task
+		 */
 		public <T> ProducerTask<T> createProducerTask(ThrowingSupplier<T, ? extends Throwable> executable) {
 			return createProducerTask(executable, java.lang.Thread.currentThread().getPriority());
 		}
 
+		/**
+		 * Creates a task that produces a value, with a priority.
+		 *
+		 * @param <T> the type of the value
+		 * @param executable the code that produces the value
+		 * @param priority the priority of the task
+		 * @return the new task
+		 */
 		public <T> ProducerTask<T> createProducerTask(ThrowingSupplier<T, ? extends Throwable> executable, int priority) {
 			return getByPriority(priority).createProducerTask(executable);
 		}
@@ -1523,18 +2184,44 @@ public class QueuedTaskExecutor implements Closeable {
 			return definedPriorites[definedPriorites.length -1];
 		}
 
+		/**
+		 * Creates a task with the priority of the current thread.
+		 *
+		 * @param executable the code to execute, which receives the task
+		 * @return the new task
+		 */
 		public Task createTask(ThrowingConsumer<QueuedTaskExecutor.Task, ? extends Throwable> executable) {
 			return createTask(executable, java.lang.Thread.currentThread().getPriority());
 		}
 
+		/**
+		 * Creates a task with a priority.
+		 *
+		 * @param executable the code to execute, which receives the task
+		 * @param priority the priority of the task
+		 * @return the new task
+		 */
 		public Task createTask(ThrowingConsumer<QueuedTaskExecutor.Task, ? extends Throwable> executable, int priority) {
 			return getByPriority(priority).createTask(executable);
 		}
 
+		/**
+		 * Creates a task with the priority of the current thread.
+		 *
+		 * @param executable the code to execute
+		 * @return the new task
+		 */
 		public Task createTask(ThrowingRunnable<? extends Throwable> executable) {
 			return createTask(executable, java.lang.Thread.currentThread().getPriority());
 		}
 
+		/**
+		 * Creates a task with a priority.
+		 *
+		 * @param executable the code to execute
+		 * @param priority the priority of the task
+		 * @return the new task
+		 */
 		public Task createTask(ThrowingRunnable<? extends Throwable> executable, int priority) {
 			return getByPriority(priority).createTask(executable);
 		}
@@ -1649,22 +2336,61 @@ public class QueuedTaskExecutor implements Closeable {
 			return false;
 		}
 
+		/**
+		 * Tells whether the group has been shut down.
+		 *
+		 * @return {@code true} if the group has been shut down
+		 */
 		public boolean isClosed() {
 			return queuedTasksExecutors == null;
 		}
 
+		/**
+		 * Waits for the tasks of all the executors to finish, ending with the executor of the priority of the current
+		 * thread.
+		 *
+		 * @return this group
+		 */
 		public Group waitForTasksEnding() {
 			return waitForTasksEnding(java.lang.Thread.currentThread().getPriority(), false, false);
 		}
 
+		/**
+		 * Waits for the tasks of all the executors to finish, ending with the executor of the priority of the current
+		 * thread.
+		 *
+		 * @param ignoreDeadLocked {@code true} to stop waiting for a task that is probably dead locked, instead of
+		 * throwing a {@link TaskStateException}
+		 * @return this group
+		 */
 		public Group waitForTasksEnding(boolean ignoreDeadLocked) {
 			return waitForTasksEnding(java.lang.Thread.currentThread().getPriority(), false, ignoreDeadLocked);
 		}
 
+		/**
+		 * Waits for the tasks of all the executors to finish, ending with the executor of the priority of the current
+		 * thread: if requested, it waits again as long as new tasks are added.
+		 *
+		 * @param waitForNewAddedTasks {@code true} to wait also for the tasks added during the waiting
+		 * @param ignoreDeadLocked {@code true} to stop waiting for a task that is probably dead locked, instead of
+		 * throwing a {@link TaskStateException}
+		 * @return this group
+		 */
 		public Group waitForTasksEnding(boolean waitForNewAddedTasks, boolean ignoreDeadLocked) {
 			return waitForTasksEnding(java.lang.Thread.currentThread().getPriority(), waitForNewAddedTasks, ignoreDeadLocked);
 		}
 
+		/**
+		 * Waits for the tasks of all the executors to finish, ending with the executor of a priority, whose priority is
+		 * given to the threads waited for: if requested, it waits again as long as new tasks are added. If no task has
+		 * been created yet, it returns at once.
+		 *
+		 * @param priority the priority
+		 * @param waitForNewAddedTasks {@code true} to wait also for the tasks added during the waiting
+		 * @param ignoreDeadLocked {@code true} to stop waiting for a task that is probably dead locked, instead of
+		 * throwing a {@link TaskStateException}
+		 * @return this group
+		 */
 		public Group waitForTasksEnding(int priority, boolean waitForNewAddedTasks, boolean ignoreDeadLocked) {
 			//Implemented deferred initialization (since 10.0.0, the previous version is 9.5.2)
 			Synchronizer.execute(getOperationId("initialization"), () -> {
@@ -1690,10 +2416,31 @@ public class QueuedTaskExecutor implements Closeable {
 			return this;
 		}
 
+		/**
+		 * Waits for a task to finish, after giving it the priority of the current thread.
+		 *
+		 * @param <E> the type of the code executed by the task
+		 * @param <T> the type of the task
+		 * @param task the task
+		 * @param ignoreDeadLocked {@code true} to stop waiting if the task is probably dead locked, instead of throwing
+		 * a {@link TaskStateException}
+		 * @return this group
+		 */
 		public <E, T extends TaskAbst<E, T>> Group waitFor(T task, boolean ignoreDeadLocked) {
 			return waitFor(task, java.lang.Thread.currentThread().getPriority(), ignoreDeadLocked);
 		}
 
+		/**
+		 * Waits for a task to finish, after giving it a priority.
+		 *
+		 * @param <E> the type of the code executed by the task
+		 * @param <T> the type of the task
+		 * @param task the task
+		 * @param priority the priority to give to the task
+		 * @param ignoreDeadLocked {@code true} to stop waiting if the task is probably dead locked, instead of throwing
+		 * a {@link TaskStateException}
+		 * @return this group
+		 */
 		public <E, T extends TaskAbst<E, T>> Group waitFor(T task, int priority, boolean ignoreDeadLocked) {
 			if (task.getPriority() != priority) {
 				task.changePriority(priority);
@@ -1702,6 +2449,11 @@ public class QueuedTaskExecutor implements Closeable {
 			return this;
 		}
 
+		/**
+		 * Logs the information about the tasks in the queues and in execution of all the executors, if there are tasks.
+		 *
+		 * @return this group
+		 */
 		public Group logInfo() {
 			String loggableMessage = getInfoAsString();
 			loggableMessage = getInfoAsString();
@@ -1711,6 +2463,11 @@ public class QueuedTaskExecutor implements Closeable {
 			return this;
 		}
 
+		/**
+		 * Returns the information about the tasks in the queues and in execution of all the executors.
+		 *
+		 * @return the information, or an empty string if there are no tasks
+		 */
 		public String getInfoAsString() {
 			StringBuffer loggableMessage = new StringBuffer("");
 			for (Entry<Integer, QueuedTaskExecutor> queuedTasksExecutorBox : queuedTasksExecutors.entrySet()) {
@@ -1719,6 +2476,14 @@ public class QueuedTaskExecutor implements Closeable {
 			return loggableMessage.toString();
 		}
 
+		/**
+		 * Aborts a task that has not started yet, in the executor that has it.
+		 *
+		 * @param <E> the type of the code executed by the task
+		 * @param <T> the type of the task
+		 * @param task the task
+		 * @return {@code true} if the task has been aborted
+		 */
 		public <E, T extends TaskAbst<E, T>> boolean abort(T task) {
 			for (Entry<Integer, QueuedTaskExecutor> queuedTasksExecutorBox : queuedTasksExecutors.entrySet()) {
 				if (queuedTasksExecutorBox.getValue().abort(task)) {
@@ -1728,6 +2493,17 @@ public class QueuedTaskExecutor implements Closeable {
 			return false;
 		}
 
+		/**
+		 * Aborts a task that has not started yet or stops its thread, together with the tasks created by that thread,
+		 * in the executor that has it.
+		 *
+		 * @param <E> the type of the code executed by the task
+		 * @param <T> the type of the task
+		 * @param task the task
+		 * @return {@code true} if the task has been aborted or terminated before completing its execution
+		 * @deprecated stopping a thread is inherently unsafe, and from Java 20 the thread is only interrupted: use
+		 * {@link TaskAbst#interrupt()}
+		 */
 		@Deprecated/*(since="12.60.0")*/
 		public <E, T extends TaskAbst<E, T>> boolean kill(T task) {
 			for (Entry<Integer, QueuedTaskExecutor> queuedTasksExecutorBox : queuedTasksExecutors.entrySet()) {
@@ -1738,6 +2514,11 @@ public class QueuedTaskExecutor implements Closeable {
 			return false;
 		}
 
+		/**
+		 * Returns the tasks in execution in all the executors.
+		 *
+		 * @return the tasks in execution
+		 */
 		public Collection<TaskAbst<?, ?>> getAllTasksInExecution() {
 			Collection<TaskAbst<?, ?>> tasksInExecution = new HashSet<>();
 			for (Entry<Integer, QueuedTaskExecutor> queuedTasksExecutorBox : queuedTasksExecutors.entrySet()) {
@@ -1748,6 +2529,13 @@ public class QueuedTaskExecutor implements Closeable {
 			return tasksInExecution;
 		}
 
+		/**
+		 * Starts again the monitoring of all the tasks: if the monitoring has never been configured with
+		 * {@link #startAllTasksMonitoring(TasksMonitorer.Config)}, it throws an {@link Exception}, even though it does
+		 * not declare it.
+		 *
+		 * @return this group
+		 */
 		public Group startAllTasksMonitoring() {
 			TasksMonitorer allTasksMonitorer = this.allTasksMonitorer;
 			if (allTasksMonitorer != null) {
@@ -1757,6 +2545,11 @@ public class QueuedTaskExecutor implements Closeable {
 			return org.burningwave.core.assembler.StaticComponentContainer.Driver.throwException("All tasks monitorer has not been configured");
 		}
 
+		/**
+		 * Stops the monitoring of all the tasks.
+		 *
+		 * @return this group
+		 */
 		public Group stopAllTasksMonitoring() {
 			TasksMonitorer allTasksMonitorer = this.allTasksMonitorer;
 			if (allTasksMonitorer != null) {
@@ -1765,6 +2558,14 @@ public class QueuedTaskExecutor implements Closeable {
 			return this;
 		}
 
+		/**
+		 * Shuts down all the executors, ending with the one of the priority of the current thread, and the monitoring
+		 * of the tasks. If no task has been created yet, the executors are never created.
+		 *
+		 * @param waitForTasksTermination {@code true} to execute the tasks in the queues before shutting down
+		 * @return {@code true} if the group has been shut down, {@code false} if it can be shut down only from the
+		 * class that created it
+		 */
 		public boolean shutDown(boolean waitForTasksTermination) {
 			//Implemented deferred initialization (since 10.0.0, the previous version is 9.5.2)
 			Synchronizer.execute(getOperationId("initialization"), () -> {

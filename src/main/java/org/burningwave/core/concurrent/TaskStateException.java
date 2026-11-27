@@ -30,10 +30,21 @@ package org.burningwave.core.concurrent;
 
 import static org.burningwave.core.assembler.StaticComponentContainer.Strings;
 
+/**
+ * Thrown when a task is not in the state that an operation requires, for example when a task that has not been
+ * submitted is waited for: the message describes the task and where it was created.
+ */
 public class TaskStateException extends IllegalStateException {
 
 	private static final long serialVersionUID = -6504561450589871045L;
 
+	/**
+	 * Creates the exception for a task, with a cause.
+	 *
+	 * @param task the task
+	 * @param message the description of the state of the task
+	 * @param exception the cause
+	 */
 	public TaskStateException(QueuedTaskExecutor.TaskAbst<?, ?> task, String message, Throwable exception) {
 		super(
 			Strings.compile(
@@ -46,6 +57,12 @@ public class TaskStateException extends IllegalStateException {
 		);
 	}
 
+	/**
+	 * Creates the exception for a task.
+	 *
+	 * @param task the task
+	 * @param message the description of the state of the task
+	 */
 	public TaskStateException(QueuedTaskExecutor.TaskAbst<?, ?> task, String message) {
 		super(
 			Strings.compile(

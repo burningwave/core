@@ -51,6 +51,11 @@ import org.burningwave.core.Identifiable;
 import org.burningwave.core.function.ThrowingConsumer;
 import org.burningwave.core.iterable.IterableObjectHelper.ResolveConfig;
 
+/**
+ * A thread of the library, supplied by a {@link Supplier}, which executes the code set with
+ * {@link #setExecutable(ThrowingConsumer)}, once or in a loop. The poolable threads go back to the pool of their
+ * supplier when the execution ends, to be reused, while the detached threads end with their execution.
+ */
 @SuppressWarnings("deprecation")
 public abstract class Thread extends java.lang.Thread {
 	private final static ThrowingConsumer<Thread, ? extends Throwable> nullExecutableNotifier;
@@ -94,32 +99,71 @@ public abstract class Thread extends java.lang.Thread {
 		super.start();
 	}
 
+	/**
+	 * Gives the thread its default name, which contains the name of its supplier and its number.
+	 */
 	public void setIndexedName() {
 		setIndexedName(null);
 	}
 
+	/**
+	 * Gives the thread a name or, if it is {@code null}, its default name.
+	 *
+	 * @param prefix the name, or {@code null} for the default name
+	 */
 	public void setIndexedName(String prefix) {
 		setName(Optional.ofNullable(prefix).orElse(defaultName));
 	}
 
+	/**
+	 * Sets the code that the thread executes once when it is started.
+	 *
+	 * @param executable the code, which receives the thread
+	 * @return this thread
+	 */
 	public Thread setExecutable(ThrowingConsumer<Thread, ? extends Throwable> executable) {
 		return setExecutable(executable, false);
 	}
 
+	/**
+	 * Sets the code that the thread executes when it is started, once or in a loop until {@link #stopLooping()} is
+	 * called.
+	 *
+	 * @param executable the code, which receives the thread
+	 * @param isLooper {@code true} to execute the code in a loop
+	 * @return this thread
+	 */
 	public Thread setExecutable(ThrowingConsumer<Thread, ? extends Throwable> executable, boolean isLooper) {
 		this.originalExecutable = executable;
 		this.looper = isLooper;
 		return this;
 	}
 
+	/**
+	 * Tells whether the thread is a detached thread, which ends with its execution.
+	 *
+	 * @return {@code true} if the thread is detached
+	 */
 	public boolean isDetached() {
 		return this instanceof Detached;
 	}
 
+	/**
+	 * Tells whether the thread is a poolable thread, which goes back to the pool of its supplier when the execution
+	 * ends.
+	 *
+	 * @return {@code true} if the thread is poolable
+	 */
 	public boolean isPoolable() {
 		return this instanceof Poolable;
 	}
 
+	/**
+	 * Starts the execution of the code set with {@link #setExecutable(ThrowingConsumer)}: a poolable thread that is
+	 * waiting in the pool is woken up instead of being started again.
+	 *
+	 * @throws NullExecutableException if no code has been set
+	 */
 	@Override
 	public void start() {
 		if (this.originalExecutable == null) {
@@ -153,6 +197,9 @@ public abstract class Thread extends java.lang.Thread {
 
 
 
+	/**
+	 * Stops the loop of the execution at the end of the current iteration.
+	 */
 	public void stopLooping() {
 		looping = false;
 		synchronized(executableWrapper) {
@@ -160,10 +207,20 @@ public abstract class Thread extends java.lang.Thread {
 		}
 	}
 
+	/**
+	 * Tells whether the thread is alive and has not been shut down.
+	 *
+	 * @return {@code true} if the thread is running
+	 */
 	public boolean isRunning() {
 		return isAlive() && running;
 	}
 
+	/**
+	 * Tells whether the thread executes its code in a loop that has not been stopped.
+	 *
+	 * @return {@code true} if the thread is looping
+	 */
 	public boolean isLooping() {
 		return looping;
 	}
@@ -180,6 +237,14 @@ public abstract class Thread extends java.lang.Thread {
 		}
 	}
 
+	/**
+	 * Removes the thread from its supplier and stops it with
+	 * {@link io.github.toolfactory.jvm.Driver#stop(java.lang.Thread)}; if it is called by the thread itself, another
+	 * thread stops it. The call is logged with the stack traces of the caller and of the thread.
+	 *
+	 * @deprecated stopping a thread is inherently unsafe, and from Java 20 the thread is only interrupted: use
+	 * {@link #interrupt()}
+	 */
 	@Deprecated/*(since="12.60.0")*/
 	public void kill() {
 		terminate(thread ->
@@ -188,6 +253,10 @@ public abstract class Thread extends java.lang.Thread {
 		);
 	}
 
+	/**
+	 * Removes the thread from its supplier and interrupts it; if it is called by the thread itself, another thread
+	 * interrupts it. The call is logged with the stack traces of the caller and of the thread.
+	 */
 	@Override
 	public void interrupt() {
 		terminate(thread -> super.interrupt(), "interrupt");
@@ -229,6 +298,11 @@ public abstract class Thread extends java.lang.Thread {
 		}
 	}
 
+	/**
+	 * Returns the description of the thread followed by its state.
+	 *
+	 * @return the description of the thread
+	 */
 	@Override
 	public String toString() {
 		return Strings.compile(
@@ -240,6 +314,12 @@ public abstract class Thread extends java.lang.Thread {
 		);
 	}
 
+	/**
+	 * Makes the current thread wait for a time; an interruption ends the waiting and is logged.
+	 *
+	 * @param millis the time to wait, in milliseconds
+	 * @return the time actually waited, in milliseconds
+	 */
 	public static long waitFor(long millis) {
 		long initialTime = System.currentTimeMillis();
 		if (millis > 0) {
@@ -397,19 +477,66 @@ public abstract class Thread extends java.lang.Thread {
 	}
 
 
+	/**
+	 * Supplies the threads, from a pool of poolable threads, which are reused, and by creating detached threads when
+	 * the pool is full. When even the maximum number of threads is reached, the request waits for a thread to be
+	 * released and, if the waiting lasts longer than a timeout, the maximum number of threads is temporarily increased.
+	 * <p>
+	 * The supplier of the library is supplied by
+	 * {@link org.burningwave.core.assembler.StaticComponentContainer#ThreadSupplier} and configured through the
+	 * {@code thread-supplier.*} properties.
+	 */
 	public static class Supplier implements Identifiable {
+		/**
+		 * The configuration of the thread supplier.
+		 */
 		public static abstract class Configuration {
+			/**
+			 * The keys of the configuration properties of the thread supplier.
+			 */
 			public static abstract class Key {
+				/**
+				 * The key of the property that sets the maximum number of poolable threads: with {@code autodetect},
+				 * the default value, it is three times the number of the available processors.
+				 */
 				public static final String MAX_POOLABLE_THREAD_COUNT = "thread-supplier.max-poolable-thread-count";
+				/**
+				 * The key of the property that sets the maximum number of detached threads, by default the same as the
+				 * maximum number of poolable threads: a negative value removes the limit.
+				 */
 				public static final String MAX_DETACHED_THREAD_COUNT = "thread-supplier.max-detached-thread-count";
+				/**
+				 * The key of the property that sets whether the threads are daemon threads, by default {@code true}.
+				 */
 				public static final String DEFAULT_DAEMON_FLAG_VALUE = "thread-supplier.default-daemon-flag-value";
+				/**
+				 * The key of the property that sets how long a request waits for a thread when the maximum number of
+				 * threads is reached, before the maximum is temporarily increased, by default 6000 milliseconds.
+				 */
 				public static final String POOLABLE_THREAD_REQUEST_TIMEOUT = "thread-supplier.poolable-thread-request-timeout";
+				/**
+				 * The key of the property that sets the time after the last increase of the maximum number of threads
+				 * from which the maximum is gradually decreased back to its initial value, by default 30000
+				 * milliseconds.
+				 */
 				public static final String MAX_DETACHED_THREAD_COUNT_ELAPSED_TIME_THRESHOLD_FROM_LAST_INCREASE_FOR_GRADUAL_DECREASING_TO_INITIAL_VALUE =
 					"thread-supplier.max-detached-thread-count.elapsed-time-threshold-from-last-increase-for-gradual-decreasing-to-initial-value";
+				/**
+				 * The key of the property that sets how much the maximum number of threads is increased each time: with
+				 * {@code autodetect}, the default value, it is the number of the available processors, while a value
+				 * lower than 1 disables the increase.
+				 */
 				public static final String MAX_DETACHED_THREAD_COUNT_INCREASING_STEP = "thread-supplier.max-detached-thread-count.increasing-step";
+				/**
+				 * The key of the property that sets the default priority of the threads, by default
+				 * {@link java.lang.Thread#NORM_PRIORITY}.
+				 */
 				public static final String DEFAULT_THREAD_PRIORITY = "thread-supplier.default-thread-priority";
 			}
 
+			/**
+			 * The default values of the configuration properties of the thread supplier.
+			 */
 			public final static Map<String, Object> DEFAULT_VALUES;
 
 			static {
@@ -590,6 +717,15 @@ public abstract class Thread extends java.lang.Thread {
 			}
 		}
 
+		/**
+		 * Creates a thread supplier.
+		 *
+		 * @param name the name of the supplier, used in the names of its threads
+		 * @param config the configuration properties
+		 * @param undestroyable {@code true} if the threads of the supplier can be shut down only from the class that
+		 * created it: the calls from the other classes are ignored, with a warning in the log
+		 * @return the new supplier
+		 */
 		public static Supplier create(
 			String name,
 			Map<Object, Object> config,
@@ -614,6 +750,12 @@ public abstract class Thread extends java.lang.Thread {
 			}
 		}
 
+		/**
+		 * Returns a poolable thread from the pool, creating it if the pool is not full; otherwise it waits for a
+		 * poolable thread to be released.
+		 *
+		 * @return the poolable thread
+		 */
 		public Thread getOrCreatePoolableThread() {
 			Thread thread;
 			while ((thread = getPoolableThreadFunction.get()) == null) {
@@ -635,16 +777,38 @@ public abstract class Thread extends java.lang.Thread {
 			return thread;
 		}
 
+		/**
+		 * Returns a thread, as {@link #getOrCreateThread()} does, with a name.
+		 *
+		 * @param name the name of the thread
+		 * @return the thread
+		 */
 		public Thread getOrCreateThread(String name) {
 			Thread thread = getOrCreateThread();
 			thread.setName(name);
 			return thread;
 		}
 
+		/**
+		 * Returns a poolable thread from the pool or, if the pool is full, a new detached thread. If the maximum number
+		 * of threads is reached, it waits for a thread to be released and, each time the waiting exceeds the timeout,
+		 * it increases the maximum number of threads temporarily.
+		 *
+		 * @return the thread
+		 */
 		public final Thread getOrCreateThread() {
 			return getOrCreateThread(1);
 		}
 
+		/**
+		 * Returns a poolable thread from the pool or, if the pool is full, a new detached thread. If the maximum number
+		 * of threads is reached, it waits for a thread to be released and, each time the waiting exceeds the timeout,
+		 * it increases the maximum number of threads temporarily.
+		 *
+		 * @param tentativeCount how many times the waiting can exceed the timeout before the attempts start again from
+		 * the beginning
+		 * @return the thread
+		 */
 		public final Thread getOrCreateThread(int tentativeCount) {
 			return getOrCreateThread(tentativeCount, tentativeCount);
 		}
@@ -719,6 +883,11 @@ public abstract class Thread extends java.lang.Thread {
 			return new Poolable(this, ++threadNumberSupplier);
 		}
 
+		/**
+		 * Creates a detached thread, which ends with its execution.
+		 *
+		 * @return the new thread
+		 */
 		public Thread createDetachedThread() {
 			++threadCount;
 			return new Detached(this, ++threadNumberSupplier);
@@ -800,10 +969,21 @@ public abstract class Thread extends java.lang.Thread {
 			return false;
 		}
 
+		/**
+		 * Shuts down the poolable threads that are waiting in the pool.
+		 *
+		 * @return this supplier
+		 */
 		public Supplier shutDownAllPoolableSleepingThreads() {
 			return shutDownAllPoolableSleepingThreads(false);
 		}
 
+		/**
+		 * Shuts down the poolable threads that are waiting in the pool, waiting for them to end if requested.
+		 *
+		 * @param joinThreads {@code true} to wait for the threads to end
+		 * @return this supplier
+		 */
 		public Supplier shutDownAllPoolableSleepingThreads(boolean joinThreads) {
 			boolean areThereRunningThreads = false;
 			for (Thread thread : poolableSleepingThreads) {
@@ -818,10 +998,22 @@ public abstract class Thread extends java.lang.Thread {
 			return this;
 		}
 
+		/**
+		 * Shuts down all the threads of the supplier, which end after their current execution.
+		 *
+		 * @return this supplier
+		 */
 		public Supplier shutDownAllThreads() {
 			return shutDownAllThreads(false);
 		}
 
+		/**
+		 * Shuts down all the threads of the supplier, which end after their current execution, waiting for them to end
+		 * if requested.
+		 *
+		 * @param joinThreads {@code true} to wait for the threads to end
+		 * @return this supplier
+		 */
 		public Supplier shutDownAllThreads(boolean joinThreads) {
 			Iterator<Thread> itr = runningAndWaitingForRunThreads.keySet().iterator();
 			while (itr.hasNext()) {
@@ -831,6 +1023,11 @@ public abstract class Thread extends java.lang.Thread {
 			return this;
 		}
 
+		/**
+		 * Waits for the executions of all the threads of the supplier to end.
+		 *
+		 * @return this supplier
+		 */
 		public Supplier joinAllRunningThreads() {
 			Iterator<Thread> itr = runningAndWaitingForRunThreads.keySet().iterator();
 			while (itr.hasNext()) {
@@ -839,6 +1036,13 @@ public abstract class Thread extends java.lang.Thread {
 			return this;
 		}
 
+		/**
+		 * Waits for the current execution of a thread to end; if it is called by the thread itself, it returns at once
+		 * with a warning in the log.
+		 *
+		 * @param thread the thread
+		 * @return the thread
+		 */
 		public Thread joinThread(Thread thread) {
 			if (java.lang.Thread.currentThread() == thread) {
 				ManagedLoggerRepository.logWarn(getClass()::getName, "Join ignored: the current thread could not wait itself");
@@ -858,18 +1062,38 @@ public abstract class Thread extends java.lang.Thread {
 			return thread;
 		}
 
+		/**
+		 * Returns the number of poolable threads.
+		 *
+		 * @return the number of poolable threads
+		 */
 		public int getPoolableThreadCount() {
 			return poolableThreadCount;
 		}
 
+		/**
+		 * Returns the number of detached threads.
+		 *
+		 * @return the number of detached threads
+		 */
 		public int getDetachedThreadCount() {
 			return threadCount - poolableThreadCount;
 		}
 
+		/**
+		 * Returns the number of threads.
+		 *
+		 * @return the number of threads
+		 */
 		public int getThreadCount() {
 			return threadCount;
 		}
 
+		/**
+		 * Returns the number of poolable threads that are waiting in the pool.
+		 *
+		 * @return the number of poolable threads in the pool
+		 */
 		public int getPoolableSleepingThreadCount() {
 			int count = 0;
 			for (Thread thread : poolableSleepingThreads) {
@@ -880,18 +1104,40 @@ public abstract class Thread extends java.lang.Thread {
 			return count;
 		}
 
+		/**
+		 * Returns the number of threads that are executing their code.
+		 *
+		 * @return the number of running threads
+		 */
 		public int getRunningThreadCount() {
 			return runningThreads.size();
 		}
 
+		/**
+		 * Returns the initial maximum number of threads: the sum of the maximum numbers of poolable and detached
+		 * threads.
+		 *
+		 * @return the initial maximum number of threads
+		 */
 		public int getInititialMaxThreadCount() {
 			return inititialMaxThreadCount;
 		}
 
+		/**
+		 * Returns how much the maximum number of threads is increased each time.
+		 *
+		 * @return the increasing step
+		 */
 		public int getMaxDetachedThreadCountIncreasingStep() {
 			return maxDetachedThreadCountIncreasingStep;
 		}
 
+		/**
+		 * Returns the number of threads that can still be supplied: without limit, if the maximum number of threads can
+		 * be increased.
+		 *
+		 * @return the number of threads that can still be supplied
+		 */
 		public int getCountOfThreadsThatCanBeSupplied() {
 			if (maxDetachedThreadCountIncreasingStep > 0) {
 				return Integer.MAX_VALUE - runningThreads.size();
@@ -899,6 +1145,9 @@ public abstract class Thread extends java.lang.Thread {
 			return maxThreadCount - runningThreads.size();
 		}
 
+		/**
+		 * Logs the numbers of threads, running threads, poolable threads, running and waiting, and detached threads.
+		 */
 		public void printStatus() {
 			int threadCount = this.threadCount;
 			int runningThreadCount = runningThreads.size();
@@ -925,6 +1174,11 @@ public abstract class Thread extends java.lang.Thread {
 
 	}
 
+	/**
+	 * Starts, stops and joins threads identified by a name, which execute an operation once or in a loop: starting a
+	 * thread with the name of a thread already started stops the latter. The holder of the library is supplied by
+	 * {@link org.burningwave.core.assembler.StaticComponentContainer#ThreadHolder}.
+	 */
 	public static class Holder implements Closeable {
 		private Supplier threadSupplier;
 		private Map<String, Thread> threads;
@@ -938,6 +1192,14 @@ public abstract class Thread extends java.lang.Thread {
 			this.threads = new ConcurrentHashMap<>();
 		}
 
+		/**
+		 * Creates a thread holder.
+		 *
+		 * @param supplier the supplier of the threads
+		 * @param undestroyable {@code true} if the holder can be closed only from the class that created it: the calls
+		 * from the other classes are ignored, with a warning in the log
+		 * @return the new holder
+		 */
 		public static Holder create(
 			Thread.Supplier supplier,
 			boolean undestroyable
@@ -968,10 +1230,28 @@ public abstract class Thread extends java.lang.Thread {
 			return start(null, false, isDaemon, priority, executable).getName();
 		}
 
+		/**
+		 * Starts a thread with a name, which executes an operation in a loop, stopping the thread already started with
+		 * the same name.
+		 *
+		 * @param threadName the name of the thread
+		 * @param isDaemon {@code true} to start a daemon thread
+		 * @param priority the priority of the thread
+		 * @param executable the operation, which receives the thread
+		 */
 		public void startLooping(String threadName, boolean isDaemon, int priority, Consumer<Thread> executable) {
 			start(threadName, true, isDaemon, priority, executable);
 		}
 
+		/**
+		 * Starts a thread with a name, which executes an operation once, stopping the thread already started with the
+		 * same name.
+		 *
+		 * @param threadName the name of the thread
+		 * @param isDaemon {@code true} to start a daemon thread
+		 * @param priority the priority of the thread
+		 * @param executable the operation, which receives the thread
+		 */
 		public void start(String threadName, boolean isDaemon, int priority, Consumer<Thread> executable) {
 			start(threadName, false, isDaemon, priority, executable);
 		}
@@ -1000,10 +1280,22 @@ public abstract class Thread extends java.lang.Thread {
 			});
 		}
 
+		/**
+		 * Stops the thread with a name: a looping thread ends at the end of its current iteration.
+		 *
+		 * @param threadName the name of the thread
+		 */
 		public void stop(String threadName) {
 			stop(threadName, false);
 		}
 
+		/**
+		 * Stops the thread with a name, waiting for its execution to end if requested: a looping thread ends at the end
+		 * of its current iteration.
+		 *
+		 * @param threadName the name of the thread
+		 * @param waitThreadToFinish {@code true} to wait for the execution of the thread to end
+		 */
 		public void stop(String threadName, boolean waitThreadToFinish) {
 			Synchronizer.execute(threadName, () -> {
 				Thread thr = threads.get(threadName);
@@ -1016,6 +1308,11 @@ public abstract class Thread extends java.lang.Thread {
 			});
 		}
 
+		/**
+		 * Waits for the thread with a name to end.
+		 *
+		 * @param threadName the name of the thread
+		 */
 		public void join(String threadName) {
 			Thread thr = threads.get(threadName);
 			if (thr != null) {
@@ -1027,6 +1324,12 @@ public abstract class Thread extends java.lang.Thread {
 			}
 		}
 
+		/**
+		 * Tells whether the thread with a name is running.
+		 *
+		 * @param threadName the name of the thread
+		 * @return {@code true} if the thread is running
+		 */
 		public boolean isAlive(String threadName) {
 			Thread thr = threads.get(threadName);
 			if (thr != null) {
@@ -1035,6 +1338,9 @@ public abstract class Thread extends java.lang.Thread {
 			return false;
 		}
 
+		/**
+		 * Shuts down all the threads of the holder and releases its resources.
+		 */
 		@Override
 		public void close() {
 			threads.forEach((threadName, thread) -> {

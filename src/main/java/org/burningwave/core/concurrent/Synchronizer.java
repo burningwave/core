@@ -50,6 +50,18 @@ import org.burningwave.core.function.ThrowingRunnable;
 import org.burningwave.core.function.ThrowingSupplier;
 
 
+/**
+ * Executes code in mutual exclusion by id: each id has a {@link Mutex}, which is created when it is needed and removed
+ * when no thread uses it anymore. The synchronizer can also log periodically the state of all the threads. The
+ * component is supplied by {@link org.burningwave.core.assembler.StaticComponentContainer#Synchronizer}.
+ * <p>
+ * For example:
+ * <pre>{@code
+ * Synchronizer.execute("cache_" + key, () -> {
+ *     //code executed by one thread at a time for each key
+ * });
+ * }</pre>
+ */
 public class Synchronizer implements Closeable {
 	Map<String, Mutex> mutexes;
 	String name;
@@ -60,6 +72,16 @@ public class Synchronizer implements Closeable {
 		mutexes = new ConcurrentHashMap<>();
 	}
 
+	/**
+	 * Creates a synchronizer. Usually it is not called directly: the component is supplied by
+	 * {@link org.burningwave.core.assembler.StaticComponentContainer#Synchronizer}.
+	 *
+	 * @param name the name of the synchronizer, used in the name of the thread that logs the state of the threads; it
+	 * can be {@code null}
+	 * @param undestroyable {@code true} if the synchronizer can be closed only from the class that created it: the
+	 * calls from the other classes are ignored
+	 * @return the new synchronizer
+	 */
 	public static Synchronizer create(String name, boolean undestroyable) {
 		if (undestroyable) {
 			return new Synchronizer(name) {
@@ -76,6 +98,13 @@ public class Synchronizer implements Closeable {
 		}
 	}
 
+	/**
+	 * Returns the mutex with an id, creating it if it does not exist, and counts the caller among its clients: the
+	 * caller must close the mutex after using it, and the mutex is removed when its last client closes it.
+	 *
+	 * @param id the id of the mutex
+	 * @return the mutex
+	 */
 	public Mutex getMutex(String id) {
 		Mutex newMutex = this.new Mutex(id);
 		while (true) {
@@ -91,6 +120,12 @@ public class Synchronizer implements Closeable {
 		}
     }
 
+	/**
+	 * Executes code while holding the mutex with an id.
+	 *
+	 * @param id the id of the mutex
+	 * @param executable the code to execute
+	 */
 	public void execute(String id, Runnable executable) {
 		try (Mutex mutex = getMutex(id);) {
 			synchronized (mutex) {
@@ -99,6 +134,14 @@ public class Synchronizer implements Closeable {
 		}
 	}
 
+	/**
+	 * Executes code, which receives the mutex, while holding the mutex with an id.
+	 *
+	 * @param <E> the type of the exception that the method declares
+	 * @param id the id of the mutex
+	 * @param executable the code to execute
+	 * @throws E never, because the code cannot throw checked exceptions
+	 */
 	public <E extends Throwable> void execute(String id, Consumer<Mutex> executable) throws E {
 		try (Mutex mutex = getMutex(id);) {
 			synchronized (mutex) {
@@ -107,6 +150,14 @@ public class Synchronizer implements Closeable {
 		}
 	}
 
+	/**
+	 * Executes code that can throw an exception while holding the mutex with an id.
+	 *
+	 * @param <E> the type of the exception that the code can throw
+	 * @param id the id of the mutex
+	 * @param executable the code to execute
+	 * @throws E if the code throws it
+	 */
 	public <E extends Throwable> void executeThrower(String id, ThrowingRunnable<E> executable) throws E {
 		try (Mutex mutex = getMutex(id);) {
 			synchronized (mutex) {
@@ -115,6 +166,14 @@ public class Synchronizer implements Closeable {
 		}
 	}
 
+	/**
+	 * Executes code that receives the mutex and can throw an exception, while holding the mutex with an id.
+	 *
+	 * @param <E> the type of the exception that the code can throw
+	 * @param id the id of the mutex
+	 * @param executable the code to execute
+	 * @throws E if the code throws it
+	 */
 	public <E extends Throwable> void executeThrower(String id, ThrowingConsumer<Mutex, E> executable) throws E {
 		try (Mutex mutex = getMutex(id);) {
 			synchronized (mutex) {
@@ -123,6 +182,14 @@ public class Synchronizer implements Closeable {
 		}
 	}
 
+	/**
+	 * Executes code that returns a value while holding the mutex with an id.
+	 *
+	 * @param <T> the type of the value
+	 * @param id the id of the mutex
+	 * @param executable the code to execute
+	 * @return the value returned by the code
+	 */
 	public <T> T execute(String id, Supplier<T> executable) {
 		try (Mutex mutex = getMutex(id);) {
 			synchronized (mutex) {
@@ -131,6 +198,16 @@ public class Synchronizer implements Closeable {
 		}
 	}
 
+	/**
+	 * Executes code that returns a value and can throw an exception, while holding the mutex with an id.
+	 *
+	 * @param <T> the type of the value
+	 * @param <E> the type of the exception that the code can throw
+	 * @param id the id of the mutex
+	 * @param executable the code to execute
+	 * @return the value returned by the code
+	 * @throws E if the code throws it
+	 */
 	public <T, E extends Throwable> T executeThrower(String id, ThrowingSupplier<T, E> executable) throws E {
 		try (Mutex mutex = getMutex(id);) {
 			synchronized (mutex) {
@@ -139,6 +216,17 @@ public class Synchronizer implements Closeable {
 		}
 	}
 
+	/**
+	 * Executes code that receives the mutex, returns a value and can throw an exception, while holding the mutex with
+	 * an id.
+	 *
+	 * @param <T> the type of the value
+	 * @param <E> the type of the exception that the code can throw
+	 * @param id the id of the mutex
+	 * @param executable the code to execute
+	 * @return the value returned by the code
+	 * @throws E if the code throws it
+	 */
 	public <T, E extends Throwable> T executeThrower(String id, ThrowingFunction<Mutex, T, E> executable) throws E {
 		try (Mutex mutex = getMutex(id);) {
 			synchronized (mutex) {
@@ -147,10 +235,16 @@ public class Synchronizer implements Closeable {
 		}
 	}
 
+	/**
+	 * Removes all the mutexes.
+	 */
 	public void clear() {
 		mutexes.clear();
 	}
 
+	/**
+	 * Stops the logging of the state of the threads and removes all the mutexes.
+	 */
 	@Override
 	public void close() {
 		if (this.allThreadsMonitorer != null) {
@@ -161,6 +255,12 @@ public class Synchronizer implements Closeable {
 		mutexes = null;
 	}
 
+	/**
+	 * Logs the stack traces of all the threads and the number of mutexes, which are also listed with the number of
+	 * their clients if requested.
+	 *
+	 * @param logMutexes {@code true} to list the mutexes
+	 */
 	public void logAllThreadsState(boolean logMutexes) {
 		ManagedLoggerRepository.logInfo(
 			() -> this.getClass().getName(),
@@ -168,6 +268,13 @@ public class Synchronizer implements Closeable {
 		);
 	}
 
+	/**
+	 * Returns a text with the stack traces of all the threads and the number of mutexes, which are also listed with the
+	 * number of their clients if requested.
+	 *
+	 * @param getMutexesInfo {@code true} to list the mutexes
+	 * @return the text
+	 */
 	public String getAllThreadsInfoAsString(boolean getMutexesInfo) {
 		StringBuffer log = new StringBuffer("\n\n");
 		log.append("Current threads state: \n\n");
@@ -197,10 +304,21 @@ public class Synchronizer implements Closeable {
 		return log.toString();
 	}
 
+	/**
+	 * Returns all the live threads.
+	 *
+	 * @return the live threads
+	 */
 	public Set<java.lang.Thread> getAllThreads() {
 		return java.lang.Thread.getAllStackTraces().keySet();
 	}
 
+	/**
+	 * Starts a thread that logs the state of all the threads periodically, as {@link #logAllThreadsState(boolean)} does
+	 * without listing the mutexes.
+	 *
+	 * @param interval the interval between two logs, in milliseconds
+	 */
 	public void startAllThreadsMonitoring(Long interval) {
 		ThreadsMonitorer allThreadsMonitorer = this.allThreadsMonitorer;
 		if (allThreadsMonitorer == null) {
@@ -214,10 +332,18 @@ public class Synchronizer implements Closeable {
 		this.allThreadsMonitorer.start(interval);
 	}
 
+	/**
+	 * Stops the thread that logs the state of all the threads.
+	 */
 	public void stopAllThreadsMonitoring() {
 		stopAllThreadsMonitoring(false);
 	}
 
+	/**
+	 * Stops the thread that logs the state of all the threads.
+	 *
+	 * @param waitThreadToFinish not used: the method does not wait for the thread to finish
+	 */
 	public void stopAllThreadsMonitoring(boolean waitThreadToFinish) {
 		ThreadsMonitorer allThreadsMonitorer = this.allThreadsMonitorer;
 		if (allThreadsMonitorer != null) {
@@ -225,6 +351,10 @@ public class Synchronizer implements Closeable {
 		}
 	}
 
+	/**
+	 * A mutex of a {@link Synchronizer}, which counts its clients: it is removed from the synchronizer when its last
+	 * client closes it.
+	 */
 	public class Mutex implements java.io.Closeable {
 		Mutex(String id) {
 			this.id = id;
@@ -232,6 +362,9 @@ public class Synchronizer implements Closeable {
 		String id;
 		int clientsCount = 1;
 
+		/**
+		 * Releases the mutex for a client: when no client uses it anymore, it is removed from the synchronizer.
+		 */
 		@Override
 		public void close() {
 			if (--clientsCount < 1) {
