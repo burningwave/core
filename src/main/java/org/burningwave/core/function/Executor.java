@@ -101,8 +101,9 @@ public interface Executor {
 		while (true) {
 			try {
 				runnable.run();
+				return;
 			} catch (Throwable exc) {
-				if (attemptsNumber > 1) {
+				if (attemptsNumber <= 1) {
 					org.burningwave.core.assembler.StaticComponentContainer.Driver.throwException(exc);
 				}
 			}
@@ -131,7 +132,7 @@ public interface Executor {
 			try {
 				return supplier.get();
 			} catch (Throwable exc) {
-				if (attemptsNumber > 1) {
+				if (attemptsNumber <= 1) {
 					org.burningwave.core.assembler.StaticComponentContainer.Driver.throwException(exc);
 				}
 			}
