@@ -427,7 +427,6 @@ public class FileSystemItemTest extends BaseTest {
 	}
 
 	@Test
-	@Tag("Heavy")
 	public void javaHomeTreeTest() {
 		testNotEmpty(() -> {
 				Set<String> files = ConcurrentHashMap.newKeySet();
