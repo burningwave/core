@@ -1,0 +1,51 @@
+name: Build and test (pull requests)
+
+on:
+  pull_request:
+    branches:
+      - master
+    paths:
+      - "src/main/**.java"
+      - "src/test/**.java"
+      - "**.properties"
+      - "**.xml"
+      - "**.yml"
+      - "**.yaml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+
+# This workflow must never release, publish or push anything, nor use secrets: the pull requests from forks run it with a
+# read-only GITHUB_TOKEN and without secrets
+  build-and-test-with-Java-8-and-later:
+    name: Build -> Test (JVM ${{ matrix.java }}, ${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      max-parallel: 15
+      matrix:
+        architecture: [x64]
+        os: [windows-latest, macos-26-intel, ubuntu-latest]
+        java: [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27]
+        exclude:
+          - os: ubuntu-latest
+            java: 10
+    timeout-minutes: 30
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up JDK ${{ matrix.java }}
+        uses: actions/setup-java@v4
+        with:
+          java-version: ${{ matrix.java }}
+          distribution: 'zulu'
+          architecture: ${{ matrix.architecture }}
+          cache: 'maven'
+      - name: Build and test
+        run: mvn -B clean test -DskipTests=false --file pom.xml
