@@ -245,11 +245,9 @@ public interface ClassPathScanner<I, R extends SearchResult<I>> {
 									if (!currentScannedPath.isContainer()) {
 										throw new IllegalArgumentException(Strings.compile("{} is not a folder or archive", currentScannedPath.getAbsolutePath()));
 									}
+									Collection<FileSystemItem> itemsFound = scanAndAddToPathScannerClassLoader(context, currentScannedPath);
 									outputHandler.accept(output -> {
-										output.put(
-											currentScannedPath,
-											scanAndAddToPathScannerClassLoader(context, currentScannedPath)
-										);
+										output.put(currentScannedPath, itemsFound);
 									});
 								}
 							).parallelIf(
