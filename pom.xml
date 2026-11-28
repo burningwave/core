@@ -246,6 +246,9 @@
 						<include>${project.test.includes}</include>
 					</includes>
 					<useModulePath>false</useModulePath>
+					<environmentVariables>
+						<GLIBC_TUNABLES>glibc.malloc.arena_max=2</GLIBC_TUNABLES>
+					</environmentVariables>
 				</configuration>
 			</plugin>
 			
