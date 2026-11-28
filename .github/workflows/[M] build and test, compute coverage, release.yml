@@ -45,6 +45,7 @@ jobs:
           java-version: ${{ matrix.java }}
           distribution: 'zulu'
           architecture: ${{ matrix.architecture }}
+          cache: 'maven'
       - name: Build and test with
         run: mvn -B clean test -DskipTests=false --file pom.xml
         
@@ -59,6 +60,7 @@ jobs:
           java-version: 8
           distribution: 'zulu'
           architecture: x64
+          cache: 'maven'
       - name: Build and test
         run: mvn clean test -DskipTests=false -Dproject.test.testSuite=AllTestsSuite -P run-coveralls jacoco:report coveralls:report -DrepoToken=${{ secrets.coveralls_repo_token }}
        
