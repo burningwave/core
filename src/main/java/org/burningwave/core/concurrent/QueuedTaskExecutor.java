@@ -183,6 +183,7 @@ public class QueuedTaskExecutor implements Closeable {
 							if (!tasksQueue.remove(task)) {
 								continue;
 							}
+							tasksInExecution.put(task, task);
 						}
 						task.setExecutor(threadSupplier.getOrCreateThread()).start();
 					}
@@ -696,8 +697,10 @@ public class QueuedTaskExecutor implements Closeable {
 
 	/**
 	 * Suspends the launching of the tasks, after waiting for the tasks in execution to finish, giving their threads the
-	 * priority of the current thread: if requested immediately, no other task is launched, otherwise the tasks already
-	 * in the queue are launched first.
+	 * priority of the current thread: if requested immediately, no other task is launched, otherwise the launching is
+	 * suspended only after the tasks already in the queue have been executed, so that the tasks submitted in the
+	 * meantime, such as the ones those tasks wait for, are launched too. If the launching is already suspended, the
+	 * tasks in the queue are not launched.
 	 *
 	 * @param immediately {@code true} to suspend the launching without launching the tasks already in the queue
 	 * @param ignoreDeadLocked {@code true} to stop waiting for a task that is probably dead locked, instead of throwing
@@ -710,8 +713,9 @@ public class QueuedTaskExecutor implements Closeable {
 
 	/**
 	 * Suspends the launching of the tasks, after waiting for the tasks in execution to finish, giving their threads a
-	 * priority: if requested immediately, no other task is launched, otherwise the tasks already in the queue are
-	 * launched first.
+	 * priority: if requested immediately, no other task is launched, otherwise the launching is suspended only after the
+	 * tasks already in the queue have been executed, so that the tasks submitted in the meantime, such as the ones those
+	 * tasks wait for, are launched too. If the launching is already suspended, the tasks in the queue are not launched.
 	 *
 	 * @param immediately {@code true} to suspend the launching without launching the tasks already in the queue
 	 * @param priority the priority to give to the threads
@@ -742,22 +746,15 @@ public class QueuedTaskExecutor implements Closeable {
 			}
 		} else {
 			waitForTasksInExecutionEnding(priority, ignoreDeadLocked);
-			Task supendingTask = createSuspendingTask(priority);
-			changePriorityToAllTaskBeforeAndWaitThem(supendingTask.addToQueue(), priority, ignoreDeadLocked);
-			supendingTask.waitForFinish(ignoreDeadLocked, false);
+			if (!supended) {
+				for (TaskAbst<?, ?> task : tasksQueue) {
+					task.waitForFinish(ignoreDeadLocked, false);
+				}
+				suspend0(true, priority, ignoreDeadLocked);
+			}
 		}
 		tasksLauncher.setPriority(this.defaultPriority);
 		return this;
-	}
-
-	Task createSuspendingTask(int priority) {
-		Task tsk = createTask((ThrowingConsumer<QueuedTaskExecutor.Task, ? extends Throwable>)task ->
-			supended = Boolean.TRUE
-		).runOnlyOnce(getOperationId("suspend"), () ->
-			supended
-		);
-		tsk.changePriority(priority);
-		return tsk;
 	}
 
 	void waitForTasksInExecutionEnding(int priority, boolean ignoreDeadLocked) {
@@ -2306,13 +2303,6 @@ public class QueuedTaskExecutor implements Closeable {
 				public <E, T extends TaskAbst<E, T>> QueuedTaskExecutor waitFor(T task, int priority, boolean ignoreDeadLocked) {
 					task.waitForFinish(ignoreDeadLocked, false);
 					return this;
-				}
-
-				@Override
-				Task createSuspendingTask(int priority) {
-					return createTask((ThrowingConsumer<QueuedTaskExecutor.Task, ? extends Throwable>)task ->
-						supended = Boolean.TRUE
-					);
 				}
 
 			};

@@ -3,12 +3,14 @@ package org.burningwave.core;
 
 import static org.burningwave.core.assembler.StaticComponentContainer.BackgroundExecutor;
 import static org.burningwave.core.assembler.StaticComponentContainer.ManagedLoggerRepository;
+import static org.burningwave.core.assembler.StaticComponentContainer.ThreadSupplier;
 import static org.junit.Assert.assertTrue;
 
 import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.Random;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -105,6 +107,149 @@ public class BackgroundExecutorTest extends BaseTest {
 				childTask.getInfoAsString(),
 				childTask.waitForTerminatedThreadNotAlive(100, 3000).isTerminatedThreadNotAlive()
 			);
+		});
+	}
+
+	@Test
+	public void suspendAfterExecutingQueuedTasksTestOne() {
+		testDoesNotThrow(() -> {
+			QueuedTaskExecutor queuedTaskExecutor = QueuedTaskExecutor.create(
+				getClass().getSimpleName() + " - suspendAfterExecutingQueuedTasksTestOne", ThreadSupplier, Thread.NORM_PRIORITY, true, false
+			);
+			try {
+				AtomicInteger executedTaskCount = new AtomicInteger();
+				for (int i = 0; i < 10; i++) {
+					queuedTaskExecutor.createTask(() -> {
+						Thread.sleep(50);
+						executedTaskCount.incrementAndGet();
+					}).submit();
+				}
+				queuedTaskExecutor.suspend(false, true);
+				assertTrue(
+					executedTaskCount.get() + " of the 10 tasks submitted before the suspension have been executed",
+					executedTaskCount.get() == 10
+				);
+				AtomicBoolean taskSubmittedDuringSuspensionExecuted = new AtomicBoolean();
+				QueuedTaskExecutor.Task taskSubmittedDuringSuspension = queuedTaskExecutor.createTask(() ->
+					taskSubmittedDuringSuspensionExecuted.set(true)
+				).submit();
+				Thread.sleep(500);
+				assertTrue("A task has been launched during the suspension", !taskSubmittedDuringSuspensionExecuted.get());
+				queuedTaskExecutor.suspend(false, true);
+				assertTrue("A task has been launched by the suspension of a suspended executor", !taskSubmittedDuringSuspensionExecuted.get());
+				queuedTaskExecutor.resumeFromSuspension();
+				assertTrue(
+					"The task submitted during the suspension has not been executed after resuming",
+					taskSubmittedDuringSuspension.waitForFinish().wasExecuted()
+				);
+			} finally {
+				queuedTaskExecutor.shutDown(true);
+			}
+		});
+	}
+
+	@Test
+	public void shutDownAfterExecutingQueuedTasksTestOne() {
+		testDoesNotThrow(() -> {
+			QueuedTaskExecutor queuedTaskExecutor = QueuedTaskExecutor.create(
+				getClass().getSimpleName() + " - shutDownAfterExecutingQueuedTasksTestOne", ThreadSupplier, Thread.NORM_PRIORITY, true, false
+			);
+			AtomicInteger executedTaskCount = new AtomicInteger();
+			for (int i = 0; i < 100; i++) {
+				queuedTaskExecutor.createTask(() -> executedTaskCount.incrementAndGet()).submit();
+			}
+			assertTrue("The executor has not been shut down", queuedTaskExecutor.shutDown(true));
+			assertTrue(
+				executedTaskCount.get() + " of the 100 tasks submitted before the shut down have been executed",
+				executedTaskCount.get() == 100
+			);
+		});
+	}
+
+	@Test
+	public void shutDownAfterExecutingQueuedTasksTestTwo() {
+		testDoesNotThrow(() -> {
+			QueuedTaskExecutor queuedTaskExecutor = QueuedTaskExecutor.create(
+				getClass().getSimpleName() + " - shutDownAfterExecutingQueuedTasksTestTwo", ThreadSupplier, Thread.NORM_PRIORITY, true, false
+			);
+			CountDownLatch parentTaskStarted = new CountDownLatch(1);
+			AtomicBoolean childTaskExecuted = new AtomicBoolean();
+			QueuedTaskExecutor.Task parentTask = queuedTaskExecutor.createTask(() -> {
+				parentTaskStarted.countDown();
+				Thread.sleep(500);
+				queuedTaskExecutor.createTask(() -> childTaskExecuted.set(true)).submit().waitForFinish();
+			}).submit();
+			parentTaskStarted.await();
+			AtomicReference<Throwable> shutDownException = new AtomicReference<>();
+			Thread shutDownThread = new Thread(() -> {
+				try {
+					queuedTaskExecutor.shutDown(true);
+				} catch (Throwable exc) {
+					shutDownException.set(exc);
+				}
+			}, getClass().getSimpleName() + " - shutDownAfterExecutingQueuedTasksTestTwo - shut down");
+			shutDownThread.setDaemon(true);
+			shutDownThread.start();
+			shutDownThread.join(30000);
+			assertTrue("The shut down is dead locked", !shutDownThread.isAlive());
+			assertTrue("The shut down has thrown " + shutDownException.get(), shutDownException.get() == null);
+			assertTrue(
+				"The task in execution during the shut down or the task it has submitted has not been executed",
+				parentTask.wasExecuted() && childTaskExecuted.get()
+			);
+		});
+	}
+
+	@Test
+	public void closeTestOne() {
+		testDoesNotThrow(() -> {
+			AtomicInteger executedTaskCount = new AtomicInteger();
+			try (QueuedTaskExecutor queuedTaskExecutor = QueuedTaskExecutor.create(
+				getClass().getSimpleName() + " - closeTestOne", ThreadSupplier, Thread.NORM_PRIORITY, true, false
+			)) {
+				for (int i = 0; i < 100; i++) {
+					queuedTaskExecutor.createTask(() -> executedTaskCount.incrementAndGet()).submit();
+				}
+			}
+			assertTrue(
+				executedTaskCount.get() + " of the 100 tasks submitted before closing the executor have been executed",
+				executedTaskCount.get() == 100
+			);
+		});
+	}
+
+	@Test
+	public void waitForFinishOfNotSubmittedTaskTestOne() {
+		testDoesNotThrow(() -> {
+			QueuedTaskExecutor queuedTaskExecutor = QueuedTaskExecutor.create(
+				getClass().getSimpleName() + " - waitForFinishOfNotSubmittedTaskTestOne", ThreadSupplier, Thread.NORM_PRIORITY, true, false
+			);
+			try {
+				String exceptionMessage = null;
+				try {
+					queuedTaskExecutor.createTask(() -> {}).waitForFinish();
+				} catch (org.burningwave.core.concurrent.TaskStateException exc) {
+					exceptionMessage = exc.getMessage();
+				}
+				assertTrue(
+					"Unexpected message without the tracking of the creation of the tasks: " + exceptionMessage,
+					exceptionMessage != null && exceptionMessage.endsWith(" is not submitted")
+				);
+				queuedTaskExecutor.setTasksCreationTrackingFlag(true);
+				exceptionMessage = null;
+				try {
+					queuedTaskExecutor.createTask(() -> {}).waitForFinish();
+				} catch (org.burningwave.core.concurrent.TaskStateException exc) {
+					exceptionMessage = exc.getMessage();
+				}
+				assertTrue(
+					"Unexpected message with the tracking of the creation of the tasks: " + exceptionMessage,
+					exceptionMessage != null && exceptionMessage.contains(" is not submitted and was created at:") &&
+					exceptionMessage.contains(getClass().getName())
+				);
+			} finally {
+				queuedTaskExecutor.shutDown(false);
+			}
 		});
 	}
 
