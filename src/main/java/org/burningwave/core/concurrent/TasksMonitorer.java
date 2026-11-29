@@ -79,7 +79,8 @@ public class TasksMonitorer implements Closeable {
 		}
 		long currentTime = System.currentTimeMillis();
 		for (QueuedTaskExecutor.TaskAbst<?, ?> task : queuedTasksExecutorGroup.getAllTasksInExecution()) {
-			if (currentTime - task.startTime > minimumElapsedTimeToConsiderATaskAsProbablyDeadLocked) {
+			Long startTime = task.startTime;
+			if (startTime != null && currentTime - startTime > minimumElapsedTimeToConsiderATaskAsProbablyDeadLocked) {
 				java.lang.Thread taskThread = task.executor;
 				Thread.State threadState = Optional.ofNullable(taskThread).map(java.lang.Thread::getState).orElseGet(() -> null);
 				if (taskThread != null &&
