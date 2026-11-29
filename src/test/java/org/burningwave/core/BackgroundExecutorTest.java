@@ -3,17 +3,21 @@ package org.burningwave.core;
 
 import static org.burningwave.core.assembler.StaticComponentContainer.BackgroundExecutor;
 import static org.burningwave.core.assembler.StaticComponentContainer.ManagedLoggerRepository;
+import static org.burningwave.core.assembler.StaticComponentContainer.ThreadSupplier;
 import static org.junit.Assert.assertTrue;
 
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.Random;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.burningwave.core.concurrent.QueuedTaskExecutor;
+import org.burningwave.core.function.Executor;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledForJreRange;
 import org.junit.jupiter.api.condition.JRE;
@@ -125,6 +129,103 @@ public class BackgroundExecutorTest extends BaseTest {
 				.wasExecuted()
 			);
 		});
+	}
+
+	@Test
+	public void suspendTestOne() {
+		testDoesNotThrow(() -> {
+			QueuedTaskExecutor queuedTaskExecutor = QueuedTaskExecutor.create(
+				getClass().getSimpleName() + " - suspendTestOne", ThreadSupplier, Thread.NORM_PRIORITY, true, false
+			);
+			try {
+				AtomicBoolean taskInExecutionEnded = new AtomicBoolean();
+				queuedTaskExecutor.createTask(() -> {
+					Thread.sleep(500);
+					taskInExecutionEnded.set(true);
+				}).submit().waitForStarting();
+				queuedTaskExecutor.suspend(true, true);
+				assertTrue("The suspension has not waited for the task in execution", taskInExecutionEnded.get());
+				AtomicBoolean taskSubmittedDuringSuspensionExecuted = new AtomicBoolean();
+				QueuedTaskExecutor.Task taskSubmittedDuringSuspension = queuedTaskExecutor.createTask(() ->
+					taskSubmittedDuringSuspensionExecuted.set(true)
+				).submit();
+				Thread.sleep(500);
+				assertTrue("A task has been launched during the suspension", !taskSubmittedDuringSuspensionExecuted.get());
+				queuedTaskExecutor.resumeFromSuspension();
+				assertTrue("The task submitted during the suspension has not been executed after resuming", taskSubmittedDuringSuspension.waitForFinish().wasExecuted());
+			} finally {
+				queuedTaskExecutor.shutDown(false);
+			}
+		});
+	}
+
+	@Test
+	public void shutDownTestOne() {
+		testDoesNotThrow(() -> {
+			QueuedTaskExecutor queuedTaskExecutor = QueuedTaskExecutor.create(
+				getClass().getSimpleName() + " - shutDownTestOne", ThreadSupplier, Thread.NORM_PRIORITY, true, false
+			);
+			CountDownLatch parentTaskStarted = new CountDownLatch(1);
+			CountDownLatch childTaskSubmissionEnabled = new CountDownLatch(1);
+			AtomicReference<QueuedTaskExecutor.Task> childTaskWrapper = new AtomicReference<>();
+			AtomicBoolean childTaskExecuted = new AtomicBoolean();
+			QueuedTaskExecutor.Task parentTask = queuedTaskExecutor.createTask(task -> {
+				parentTaskStarted.countDown();
+				childTaskSubmissionEnabled.await();
+				childTaskWrapper.set(queuedTaskExecutor.createTask(() -> childTaskExecuted.set(true)).submit());
+				childTaskWrapper.get().waitForFinish();
+			}).submit();
+			parentTaskStarted.await();
+			Thread shutDownThread = new Thread(() ->
+				queuedTaskExecutor.shutDown(false),
+				getClass().getSimpleName() + " - shutDownTestOne - shut down"
+			);
+			shutDownThread.setDaemon(true);
+			shutDownThread.start();
+			assertTrue(
+				"The shut down has not started waiting for the tasks in execution",
+				waitUntilWaitingIn(shutDownThread, "waitForTasksInExecutionEnding", 30000)
+			);
+			childTaskSubmissionEnabled.countDown();
+			shutDownThread.join(30000);
+			boolean shutDownCompleted = !shutDownThread.isAlive();
+			if (!shutDownCompleted) {
+				Executor.runAndIgnoreExceptions(parentTask::interrupt);
+			}
+			assertTrue("The shut down is dead locked", shutDownCompleted);
+			assertTrue("The parent task has not finished", parentTask.hasFinished());
+			assertTrue(
+				"The child task submitted during the shut down has not been aborted",
+				childTaskWrapper.get().isAborted() && !childTaskExecuted.get()
+			);
+		});
+	}
+
+	@Test
+	public void shutDownTestTwo() {
+		testDoesNotThrow(() -> {
+			QueuedTaskExecutor queuedTaskExecutor = QueuedTaskExecutor.create(
+				getClass().getSimpleName() + " - shutDownTestTwo", ThreadSupplier, Thread.NORM_PRIORITY, true, false
+			);
+			queuedTaskExecutor.shutDown(false);
+			AtomicBoolean executed = new AtomicBoolean();
+			QueuedTaskExecutor.Task task = queuedTaskExecutor.createTask(() -> executed.set(true)).submit();
+			task.waitForFinish(5000);
+			assertTrue("The task submitted after the shut down has not been aborted", task.isAborted() && !executed.get());
+		});
+	}
+
+	private boolean waitUntilWaitingIn(Thread thread, String methodName, long timeout) throws InterruptedException {
+		long startTime = System.currentTimeMillis();
+		while ((System.currentTimeMillis() - startTime) < timeout) {
+			if (Thread.State.WAITING.equals(thread.getState()) &&
+				Arrays.stream(thread.getStackTrace()).anyMatch(stackTraceElement -> stackTraceElement.getMethodName().equals(methodName))
+			) {
+				return true;
+			}
+			Thread.sleep(10);
+		}
+		return false;
 	}
 
 }

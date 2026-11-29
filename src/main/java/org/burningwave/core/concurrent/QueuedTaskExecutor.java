@@ -95,6 +95,7 @@ public class QueuedTaskExecutor implements Closeable {
 	volatile long executorsIndex;
 	boolean isDaemon;
 	Boolean terminated;
+	volatile boolean discardingTasks;
 	Runnable initializer;
 	boolean taskCreationTrackingEnabled;
 	Object resumeCallerMutex;
@@ -368,6 +369,10 @@ public class QueuedTaskExecutor implements Closeable {
 	<E, T extends TaskAbst<E, T>> T addToQueue(T task, boolean skipCheck) {
 		Object[] canBeExecutedBag = null;
 		if (skipCheck || (Boolean)(canBeExecutedBag = canBeExecuted(task))[1]) {
+			if (discardingTasks) {
+				discard(task);
+				return task;
+			}
 			try {
 				task.creator = java.lang.Thread.currentThread();
 				Synchronizer.execute(Objects.getId(task.creator), () -> {
@@ -381,8 +386,24 @@ public class QueuedTaskExecutor implements Closeable {
 			} catch (Throwable exc) {
 				ManagedLoggerRepository.logError(getClass()::getName, exc);
 			}
+			if (discardingTasks) {
+				discard(task);
+			}
 		}
 		return canBeExecutedBag != null ? (T)canBeExecutedBag[0] : task;
+	}
+
+	private void discard(TaskAbst<?, ?> task) {
+		synchronized (task) {
+			if (task.isStarted() || task.aborted) {
+				return;
+			}
+			task.aborted = true;
+			task.notifyAll();
+		}
+		if (task.runOnlyOnce) {
+			runOnlyOnceTasks.remove(task.id, task);
+		}
 	}
 
 	<E, T extends TaskAbst<E, T>> Object[] canBeExecuted(T task) {
@@ -728,7 +749,6 @@ public class QueuedTaskExecutor implements Closeable {
 		if (immediately) {
 			synchronized (suspensionCallerMutex) {
 				supended = Boolean.TRUE;
-				waitForTasksInExecutionEnding(priority, ignoreDeadLocked);
 				try {
 					synchronized(executableCollectionFillerMutex) {
 						if (this.tasksLauncher.getState().equals(Thread.State.WAITING)) {
@@ -740,6 +760,7 @@ public class QueuedTaskExecutor implements Closeable {
 					ManagedLoggerRepository.logError(getClass()::getName, exc);
 				}
 			}
+			waitForTasksInExecutionEnding(priority, ignoreDeadLocked);
 		} else {
 			waitForTasksInExecutionEnding(priority, ignoreDeadLocked);
 			Task supendingTask = createSuspendingTask(priority);
@@ -810,7 +831,9 @@ public class QueuedTaskExecutor implements Closeable {
 	/**
 	 * Shuts down the executor: it suspends it, after the tasks in the queue have been executed if requested, otherwise
 	 * at once, then it discards the tasks not launched, waits for the launcher thread to end and releases the
-	 * resources.
+	 * resources. When the tasks in the queue are not executed, the tasks not launched and the tasks submitted
+	 * afterwards are marked as aborted before waiting for the tasks in execution, so that the threads waiting for them,
+	 * such as a task in execution waiting for a task it has submitted, stop waiting.
 	 *
 	 * @param waitForTasksTermination {@code true} to execute the tasks in the queue before shutting down
 	 * @return {@code true} if the executor has been shut down, {@code false} if it can be shut down only from the class
@@ -821,6 +844,8 @@ public class QueuedTaskExecutor implements Closeable {
 		if (waitForTasksTermination) {
 			suspend(false, true);
 		} else {
+			discardingTasks = true;
+			executables.forEach(this::discard);
 			suspend(true, true);
 		}
 		this.terminated = Boolean.TRUE;
