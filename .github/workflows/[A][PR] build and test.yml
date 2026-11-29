@@ -48,4 +48,21 @@ jobs:
           architecture: ${{ matrix.architecture }}
           cache: 'maven'
       - name: Build and test
+        if: runner.os != 'macOS'
         run: mvn -B clean test -DskipTests=false --file pom.xml
+      # Some macOS jobs stopped responding until the timeout and left no log: on macOS the tests run under a monitor that
+      # logs the memory of the runner and of the test JVM, and kills the test JVM if the memory pressure becomes critical
+      - name: Build and test with a memory monitor
+        if: runner.os == 'macOS'
+        run: bash .github/scripts/macos-memory-monitor.sh mvn -B clean test -DskipTests=false -DargLine=-XX:NativeMemoryTracking=summary --file pom.xml
+      - name: Upload the files of the memory monitor
+        if: always() && runner.os == 'macOS'
+        uses: actions/upload-artifact@v7
+        with:
+          name: memory-monitor-jdk-${{ matrix.java }}-attempt-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/memory-monitor
+            hs_err_pid*.log
+            target/surefire-reports/*.dumpstream
+          if-no-files-found: ignore
+          retention-days: 14
