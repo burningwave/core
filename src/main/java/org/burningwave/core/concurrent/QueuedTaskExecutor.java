@@ -89,7 +89,7 @@ public class QueuedTaskExecutor implements Closeable {
 	String name;
 	java.lang.Thread tasksLauncher;
 	List<TaskAbst<?, ?>> tasksQueue;
-	Boolean supended;
+	volatile Boolean supended;
 	volatile int defaultPriority;
 	long executedTasksCount;
 	volatile long executorsIndex;
@@ -223,7 +223,9 @@ public class QueuedTaskExecutor implements Closeable {
 					suspensionCallerMutex.notifyAll();
 				}
 				try {
-					resumeCallerMutex.wait();
+					if (supended) {
+						resumeCallerMutex.wait();
+					}
 					return true;
 				} catch (InterruptedException exc) {
 					ManagedLoggerRepository.logError(getClass()::getName, exc);
@@ -720,8 +722,8 @@ public class QueuedTaskExecutor implements Closeable {
 	 * Suspends the launching of the tasks, after waiting for the tasks in execution to finish, giving their threads the
 	 * priority of the current thread: if requested immediately, no other task is launched, otherwise the launching is
 	 * suspended only after the tasks already in the queue have been executed, so that the tasks submitted in the
-	 * meantime, such as the ones those tasks wait for, are launched too. If the launching is already suspended, the
-	 * tasks in the queue are not launched.
+	 * meantime, such as the ones those tasks wait for, are launched too. If the launching is already suspended, it only
+	 * waits for the tasks in execution.
 	 *
 	 * @param immediately {@code true} to suspend the launching without launching the tasks already in the queue
 	 * @param ignoreDeadLocked {@code true} to stop waiting for a task that is probably dead locked, instead of throwing
@@ -736,7 +738,7 @@ public class QueuedTaskExecutor implements Closeable {
 	 * Suspends the launching of the tasks, after waiting for the tasks in execution to finish, giving their threads a
 	 * priority: if requested immediately, no other task is launched, otherwise the launching is suspended only after the
 	 * tasks already in the queue have been executed, so that the tasks submitted in the meantime, such as the ones those
-	 * tasks wait for, are launched too. If the launching is already suspended, the tasks in the queue are not launched.
+	 * tasks wait for, are launched too. If the launching is already suspended, it only waits for the tasks in execution.
 	 *
 	 * @param immediately {@code true} to suspend the launching without launching the tasks already in the queue
 	 * @param priority the priority to give to the threads
@@ -752,16 +754,18 @@ public class QueuedTaskExecutor implements Closeable {
 		tasksLauncher.setPriority(priority);
 		if (immediately) {
 			synchronized (suspensionCallerMutex) {
-				supended = Boolean.TRUE;
-				try {
-					synchronized(executableCollectionFillerMutex) {
-						if (this.tasksLauncher.getState().equals(Thread.State.WAITING)) {
-							executableCollectionFillerMutex.notifyAll();
+				if (!supended) {
+					supended = Boolean.TRUE;
+					try {
+						synchronized(executableCollectionFillerMutex) {
+							if (this.tasksLauncher.getState().equals(Thread.State.WAITING)) {
+								executableCollectionFillerMutex.notifyAll();
+							}
 						}
+						suspensionCallerMutex.wait();
+					} catch (InterruptedException exc) {
+						ManagedLoggerRepository.logError(getClass()::getName, exc);
 					}
-					suspensionCallerMutex.wait();
-				} catch (InterruptedException exc) {
-					ManagedLoggerRepository.logError(getClass()::getName, exc);
 				}
 			}
 			waitForTasksInExecutionEnding(priority, ignoreDeadLocked);
