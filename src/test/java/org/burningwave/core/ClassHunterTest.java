@@ -1,6 +1,8 @@
 package org.burningwave.core;
 
 import static org.burningwave.core.assembler.StaticComponentContainer.Cache;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.Closeable;
 import java.io.Serializable;
@@ -11,6 +13,11 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.Date;
 import java.util.Iterator;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import org.burningwave.core.assembler.ComponentSupplier;
 import org.burningwave.core.bean.Complex;
@@ -50,6 +57,39 @@ public class ClassHunterTest extends BaseTest {
 			(result) ->
 				result.getClasses()
 		);
+	}
+
+	@Test
+	public void findAllInParallelTestOne() throws Exception {
+		assumeTrue(Runtime.getRuntime().availableProcessors() > 1);
+		ComponentSupplier componentSupplier = getComponentSupplier();
+		PathHelper pathHelper = componentSupplier.getPathHelper();
+		Set<String> pathsInScanning = ConcurrentHashMap.newKeySet();
+		CountDownLatch allPathsInScanning = new CountDownLatch(2);
+		Collection<Boolean> scanningOverlaps = new CopyOnWriteArrayList<>();
+		testNotEmpty(
+			() -> componentSupplier.getClassHunter().findBy(
+				SearchConfig.forPaths(
+					pathHelper.getAbsolutePathOfResource("../../src/test/external-resources/commons-lang"),
+					pathHelper.getAbsolutePathOfResource("../../src/test/external-resources/spring-core-4.3.4.RELEASE.jar")
+				).setMinimumCollectionSizeForParallelIteration(2).addFileFilter(
+					FileSystemItem.Criteria.forAllFileThat((child, scannedPath) -> {
+						if (pathsInScanning.add(scannedPath.getAbsolutePath())) {
+							allPathsInScanning.countDown();
+							try {
+								scanningOverlaps.add(allPathsInScanning.await(30, TimeUnit.SECONDS));
+							} catch (InterruptedException exc) {
+								scanningOverlaps.add(Boolean.FALSE);
+							}
+						}
+						return true;
+					})
+				)
+			),
+			(result) ->
+				result.getClasses()
+		);
+		assertEquals(Arrays.asList(Boolean.TRUE, Boolean.TRUE), new ArrayList<>(scanningOverlaps));
 	}
 
 	@Test
