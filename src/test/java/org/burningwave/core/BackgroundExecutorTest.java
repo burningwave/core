@@ -2,6 +2,7 @@ package org.burningwave.core;
 
 
 import static org.burningwave.core.assembler.StaticComponentContainer.BackgroundExecutor;
+import static org.burningwave.core.assembler.StaticComponentContainer.Fields;
 import static org.burningwave.core.assembler.StaticComponentContainer.ManagedLoggerRepository;
 import static org.burningwave.core.assembler.StaticComponentContainer.ThreadSupplier;
 import static org.junit.Assert.assertTrue;
@@ -327,7 +328,7 @@ public class BackgroundExecutorTest extends BaseTest {
 			shutDownThread.start();
 			assertTrue(
 				"The shut down has not started waiting for the tasks in execution",
-				waitUntilWaitingIn(shutDownThread, "waitForTasksInExecutionEnding", 30000)
+				waitUntilIn(shutDownThread, Thread.State.WAITING, "waitForTasksInExecutionEnding", 30000)
 			);
 			childTaskSubmissionEnabled.countDown();
 			shutDownThread.join(30000);
@@ -358,10 +359,98 @@ public class BackgroundExecutorTest extends BaseTest {
 		});
 	}
 
-	private boolean waitUntilWaitingIn(Thread thread, String methodName, long timeout) throws InterruptedException {
+	@Test
+	public void suspendTestTwo() {
+		testDoesNotThrow(() -> {
+			QueuedTaskExecutor queuedTaskExecutor = QueuedTaskExecutor.create(
+				getClass().getSimpleName() + " - suspendTestTwo", ThreadSupplier, Thread.NORM_PRIORITY, true, false
+			);
+			try {
+				queuedTaskExecutor.suspend(true, true);
+				AtomicBoolean taskSubmittedDuringSuspensionExecuted = new AtomicBoolean();
+				QueuedTaskExecutor.Task taskSubmittedDuringSuspension = queuedTaskExecutor.createTask(() ->
+					taskSubmittedDuringSuspensionExecuted.set(true)
+				).submit();
+				Thread suspensionThread = new Thread(() ->
+					queuedTaskExecutor.suspend(true, true),
+					getClass().getSimpleName() + " - suspendTestTwo - suspension"
+				);
+				suspensionThread.setDaemon(true);
+				suspensionThread.start();
+				suspensionThread.join(30000);
+				assertTrue("The suspension of a suspended executor is dead locked", !suspensionThread.isAlive());
+				Thread.sleep(500);
+				assertTrue("A task has been launched during the suspension", !taskSubmittedDuringSuspensionExecuted.get());
+				queuedTaskExecutor.resumeFromSuspension();
+				assertTrue(
+					"The task submitted during the suspension has not been executed after resuming",
+					taskSubmittedDuringSuspension.waitForFinish(30000).wasExecuted()
+				);
+			} finally {
+				queuedTaskExecutor.shutDown(true);
+			}
+		});
+	}
+
+	@Test
+	public void shutDownTestThree() {
+		testDoesNotThrow(() -> {
+			QueuedTaskExecutor queuedTaskExecutor = QueuedTaskExecutor.create(
+				getClass().getSimpleName() + " - shutDownTestThree", ThreadSupplier, Thread.NORM_PRIORITY, true, false
+			);
+			queuedTaskExecutor.suspend(false, true);
+			AtomicBoolean executed = new AtomicBoolean();
+			QueuedTaskExecutor.Task task = queuedTaskExecutor.createTask(() -> executed.set(true)).submit();
+			Thread shutDownThread = new Thread(() ->
+				queuedTaskExecutor.shutDown(false),
+				getClass().getSimpleName() + " - shutDownTestThree - shut down"
+			);
+			shutDownThread.setDaemon(true);
+			shutDownThread.start();
+			shutDownThread.join(30000);
+			assertTrue("The shut down of a suspended executor is dead locked", !shutDownThread.isAlive());
+			assertTrue("The task submitted during the suspension has not been aborted", task.isAborted() && !executed.get());
+		});
+	}
+
+	@Test
+	public void resumeFromSuspensionTestOne() {
+		testDoesNotThrow(() -> {
+			QueuedTaskExecutor queuedTaskExecutor = QueuedTaskExecutor.create(
+				getClass().getSimpleName() + " - resumeFromSuspensionTestOne", ThreadSupplier, Thread.NORM_PRIORITY, true, false
+			);
+			try {
+				Object resumeCallerMutex = Fields.getDirect(queuedTaskExecutor, "resumeCallerMutex");
+				Thread tasksLauncher = Fields.getDirect(queuedTaskExecutor, "tasksLauncher");
+				Thread suspensionThread = new Thread(() ->
+					queuedTaskExecutor.suspend(true, true),
+					getClass().getSimpleName() + " - resumeFromSuspensionTestOne - suspension"
+				);
+				suspensionThread.setDaemon(true);
+				synchronized (resumeCallerMutex) {
+					suspensionThread.start();
+					assertTrue(
+						"The launcher has not started the suspension",
+						waitUntilIn(tasksLauncher, Thread.State.BLOCKED, "checkAndNotifySuspension", 30000)
+					);
+					queuedTaskExecutor.resumeFromSuspension();
+				}
+				suspensionThread.join(30000);
+				assertTrue("The suspension has not ended", !suspensionThread.isAlive());
+				AtomicBoolean executed = new AtomicBoolean();
+				queuedTaskExecutor.createTask(() -> executed.set(true)).submit().waitForFinish(30000);
+				assertTrue("The launching has not been resumed", executed.get());
+			} finally {
+				queuedTaskExecutor.resumeFromSuspension();
+				queuedTaskExecutor.shutDown(true);
+			}
+		});
+	}
+
+	private boolean waitUntilIn(Thread thread, Thread.State state, String methodName, long timeout) throws InterruptedException {
 		long startTime = System.currentTimeMillis();
 		while ((System.currentTimeMillis() - startTime) < timeout) {
-			if (Thread.State.WAITING.equals(thread.getState()) &&
+			if (state.equals(thread.getState()) &&
 				Arrays.stream(thread.getStackTrace()).anyMatch(stackTraceElement -> stackTraceElement.getMethodName().equals(methodName))
 			) {
 				return true;
